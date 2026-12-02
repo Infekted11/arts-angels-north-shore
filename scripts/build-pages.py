@@ -1,5 +1,6 @@
 """Prepare the static site for GitHub Pages' repository subpath."""
 import argparse
+import hashlib
 from pathlib import Path
 import re
 import shutil
@@ -16,6 +17,15 @@ for path in output.rglob('*'):
     if path.suffix not in {'.html', '.css'}:
         continue
     content = path.read_text()
+    # Version mutable root-level assets so browser/CDN caches cannot mix releases.
+    if path.suffix == '.html':
+        def version_asset(match):
+            asset = source / match[2].lstrip('/')
+            if not asset.is_file():
+                return match[0]
+            digest = hashlib.sha256(asset.read_bytes()).hexdigest()[:12]
+            return match[1] + match[2] + '?v=' + digest + match[3]
+        content = re.sub(r'''((?:href|src)=["'])(/[^/"'?#]+\.(?:js|css))(["'])''', version_asset, content)
     # HTML URL attributes, inline CSS, stylesheet URLs and social image metadata.
     content = re.sub(r'''((?:href|src|poster|content)=["'])/(?!/)''', lambda m: m[1] + base + '/', content)
     content = re.sub(r'''(url\(\s*["']?)/(?!/)''', lambda m: m[1] + base + '/', content)
