@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "17 * * * *"
 permissions:
   contents: read
   pages: write
@@ -21,6 +23,17 @@ jobs:
       - name: Configure Pages
         id: pages
         uses: actions/configure-pages@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/calendar-requirements.txt
+      - name: Install calendar parser
+        run: pip install -r scripts/calendar-requirements.txt
+      - name: Check calendar parsing
+        run: python -m unittest discover -s tests -v
+      - name: Fetch Google Calendar data
+        run: python scripts/sync-calendar.py
       - name: Prepare site paths
         run: python3 scripts/build-pages.py --base-path '${{ steps.pages.outputs.base_path }}'
       - uses: actions/upload-pages-artifact@v4

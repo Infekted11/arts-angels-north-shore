@@ -1,0 +1,309 @@
+{
+  "calendarName": "Arts Angels Calendar",
+  "timeZone": "America/New_York",
+  "updatedAt": "2026-12-02T22:45:44.353432+00:00",
+  "rangeStart": "2025-01-01",
+  "rangeEnd": "2029-01-01",
+  "events": [
+    {
+      "id": "2k0sbe8imvi9hjrm8jijskknhe@google.com/2026-09-03T18:30:00-04:00",
+      "title": "Middle School Back to School Night",
+      "start": "2026-09-03T18:30:00-04:00",
+      "end": "2026-09-03T21:00:00-04:00",
+      "allDay": false,
+      "location": "North Shore Middle School, 505 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=Mmswc2JlOGltdmk5aGpybThqaWpza2tuaGUgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "1cf90h7q6v9908gcf7ad3pjdn6@google.com/2026-09-08T19:30:00-04:00",
+      "title": "Campground Meet and Greet",
+      "start": "2026-09-08T19:30:00-04:00",
+      "end": "2026-09-08T21:00:00-04:00",
+      "allDay": false,
+      "location": "Campground Craft Beer & Coffee, 208 Sea Cliff Ave, Sea Cliff, NY 11579, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=MWNmOTBoN3E2djk5MDhnY2Y3YWQzcGpkbjYgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "5m5gkec0id463osm9lnuk3u3h5@google.com/2026-09-10T18:30:00-04:00",
+      "title": "GH Back to School Night",
+      "start": "2026-09-10T18:30:00-04:00",
+      "end": "2026-09-10T21:00:00-04:00",
+      "allDay": false,
+      "location": "Glen Head Elementary School, 7 School St, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NW01Z2tlYzBpZDQ2M29zbTlsbnVrM3UzaDUgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "014d61c0k2tf7e06hoo8khct5q@google.com/2026-09-10T18:30:00-04:00",
+      "title": "GWL Back to School Night",
+      "start": "2026-09-10T18:30:00-04:00",
+      "end": "2026-09-10T21:00:00-04:00",
+      "allDay": false,
+      "location": "Glenwood Landing Elementary School, 60 Cody Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=MDE0ZDYxYzBrMnRmN2UwNmhvbzhraGN0NXEgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "4n51s63pd895sdjdca3vh4m7a3@google.com/2026-09-10T18:30:00-04:00",
+      "title": "SC Back to School Night",
+      "start": "2026-09-10T18:30:00-04:00",
+      "end": "2026-09-10T21:00:00-04:00",
+      "allDay": false,
+      "location": "Sea Cliff Elementary School, 280 Carpenter Ave, Sea Cliff, NY 11579, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NG41MXM2M3BkODk1c2RqZGNhM3ZoNG03YTMgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "0t1oo8uaj30o24m90ejvdtmb22@google.com/2026-09-22T16:30:00-04:00",
+      "title": "Community Resource Fair",
+      "start": "2026-09-22T16:30:00-04:00",
+      "end": "2026-09-22T20:30:00-04:00",
+      "allDay": false,
+      "location": "Gold Coast Public Library, 146 Glen Head Rd, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=MHQxb284dWFqMzBvMjRtOTBlanZkdG1iMjIgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "432jgr1171bglrc02sirhiliko@google.com/2026-09-24T18:30:00-04:00",
+      "title": "High School Back to School Night",
+      "start": "2026-09-24T18:30:00-04:00",
+      "end": "2026-09-24T21:00:00-04:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NDMyamdyMTE3MWJnbHJjMDJzaXJoaWxpa28gNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "75dopqssj0hk9q4u6n7v3a6hgj@google.com/2026-09-29T19:00:00-04:00",
+      "title": "Arts Angels at NS Members Meeting",
+      "start": "2026-09-29T19:00:00-04:00",
+      "end": "2026-09-29T20:00:00-04:00",
+      "allDay": false,
+      "location": "",
+      "description": "Arts Angels Membership Meeting\nTuesday, September 29 · 7:00 – 8:00pm\nTime zone: America/New_York\nGoogle Meet joining info\nVideo call link: https://meet.google.com/xbg-fmqn-dnu\nOr dial: ‪(US) +1 252-377-6258‬ PIN: ‪807 946 853‬#\nMore phone numbers: https://tel.meet/xbg-fmqn-dnu?pin=8166297622768",
+      "url": "https://calendar.google.com/calendar/event?eid=NzVkb3Bxc3NqMGhrOXE0dTZuN3YzYTZoZ2ogNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "63bjtua0r0d2b1jge132e4gd6o@google.com/2026-10-04",
+      "title": "Sea Cliff Mini Mart",
+      "start": "2026-10-04",
+      "end": "2026-10-05",
+      "allDay": true,
+      "location": "Sea Cliff, NY, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NjNianR1YTByMGQyYjFqZ2UxMzJlNGdkNm8gNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "6b4av8dnmu3lofd5fjl6lq7e0e@google.com/2026-10-07T19:00:00-04:00",
+      "title": "Dance Honors Society Induction",
+      "start": "2026-10-07T19:00:00-04:00",
+      "end": "2026-10-07T20:00:00-04:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NmI0YXY4ZG5tdTNsb2ZkNWZqbDZscTdlMGUgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "1u42g73atr0pekr7lcgg9m24l0@google.com/2026-10-15T19:00:00-04:00",
+      "title": "Music Honors Society Induction (Tri-M)",
+      "start": "2026-10-15T19:00:00-04:00",
+      "end": "2026-10-15T20:00:00-04:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=MXU0Mmc3M2F0cjBwZWtyN2xjZ2c5bTI0bDAgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "1359ikt39kjta1ks409so6i3ej@google.com/2026-10-17",
+      "title": "Homecoming",
+      "start": "2026-10-17",
+      "end": "2026-10-18",
+      "allDay": true,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=MTM1OWlrdDM5a2p0YTFrczQwOXNvNmkzZWogNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "5ve63hpk90qttrppi9tr9m2qcj@google.com/2026-10-30",
+      "title": "HS \"Hall\"-o-ween",
+      "start": "2026-10-30",
+      "end": "2026-10-31",
+      "allDay": true,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NXZlNjNocGs5MHF0dHJwcGk5dHI5bTJxY2ogNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "7753kujha6ls472hf993tgs0sq@google.com/2026-11-20T19:30:00-05:00",
+      "title": "HS Fall Play",
+      "start": "2026-11-20T19:30:00-05:00",
+      "end": "2026-11-20T22:00:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=Nzc1M2t1amhhNmxzNDcyaGY5OTN0Z3Mwc3EgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "1hmu35kken15m7j1f8a0jlnaes@google.com/2026-11-21T14:00:00-05:00",
+      "title": "HS Fall Play",
+      "start": "2026-11-21T14:00:00-05:00",
+      "end": "2026-11-21T16:30:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=MWhtdTM1a2tlbjE1bTdqMWY4YTBqbG5hZXMgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "513jpt25tib05kjklb1125ir57@google.com/2026-11-21T19:30:00-05:00",
+      "title": "HS Fall Play",
+      "start": "2026-11-21T19:30:00-05:00",
+      "end": "2026-11-21T22:00:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NTEzanB0MjV0aWIwNWtqa2xiMTEyNWlyNTcgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "3kf3m9i75g2g9hkcatdl9pipcr@google.com/2026-11-30T19:00:00-05:00",
+      "title": "Membership Meeting",
+      "start": "2026-11-30T19:00:00-05:00",
+      "end": "2026-11-30T20:00:00-05:00",
+      "allDay": false,
+      "location": "NSHS",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=M2tmM205aTc1ZzJnOWhrY2F0ZGw5cGlwY3IgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "1psp4seq51qk3nddobfvbl1r8p@google.com/2026-12-01T19:00:00-05:00",
+      "title": "GWL Elementary Winter Concert",
+      "start": "2026-12-01T19:00:00-05:00",
+      "end": "2026-12-01T21:00:00-05:00",
+      "allDay": false,
+      "location": "Glenwood Landing Elementary School, 60 Cody Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=MXBzcDRzZXE1MXFrM25kZG9iZnZibDFyOHAgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "7nhvicr69f8pat8fmltvgaot96@google.com/2026-12-02T19:00:00-05:00",
+      "title": "MS Winter Concert - Orchestra",
+      "start": "2026-12-02T19:00:00-05:00",
+      "end": "2026-12-02T21:00:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=N25odmljcjY5ZjhwYXQ4Zm1sdHZnYW90OTYgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "2ko6g9t88l83sp1oc2oage63hv@google.com/2026-12-03T19:00:00-05:00",
+      "title": "MS Winter Concert - Choir",
+      "start": "2026-12-03T19:00:00-05:00",
+      "end": "2026-12-03T21:00:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=MmtvNmc5dDg4bDgzc3Axb2Myb2FnZTYzaHYgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "6440tf91ngopsufu5f5s63ah8r@google.com/2026-12-08T19:00:00-05:00",
+      "title": "MS Winter Concert - Band",
+      "start": "2026-12-08T19:00:00-05:00",
+      "end": "2026-12-08T21:00:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NjQ0MHRmOTFuZ29wc3VmdTVmNXM2M2FoOHIgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "4eccv6sr1qnf2mspgb29k523gc@google.com/2026-12-09T19:00:00-05:00",
+      "title": "GH Elementary Winter Concert",
+      "start": "2026-12-09T19:00:00-05:00",
+      "end": "2026-12-09T21:00:00-05:00",
+      "allDay": false,
+      "location": "Glenwood Landing Elementary School, 60 Cody Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NGVjY3Y2c3IxcW5mMm1zcGdiMjlrNTIzZ2MgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "4fhcjqg5k0f6bcpgok577ahpso@google.com/2026-12-15T07:30:00-05:00",
+      "title": "HS Winter Select Ensemble Concert",
+      "start": "2026-12-15T07:30:00-05:00",
+      "end": "2026-12-15T21:30:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NGZoY2pxZzVrMGY2YmNwZ29rNTc3YWhwc28gNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "7mdf7jvmhqk0h808cqu3mcfi3o@google.com/2026-12-16T19:00:00-05:00",
+      "title": "SC Elementary Winter Concert",
+      "start": "2026-12-16T19:00:00-05:00",
+      "end": "2026-12-16T21:00:00-05:00",
+      "allDay": false,
+      "location": "Sea Cliff Elementary School, 280 Carpenter Ave, Sea Cliff, NY 11579, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=N21kZjdqdm1ocWswaDgwOGNxdTNtY2ZpM28gNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "5po5j56lno9lehl33jcgm4jvl9@google.com/2026-12-17T19:30:00-05:00",
+      "title": "HS Winter Concert",
+      "start": "2026-12-17T19:30:00-05:00",
+      "end": "2026-12-17T22:00:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NXBvNWo1NmxubzlsZWhsMzNqY2dtNGp2bDkgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "1icdo6kdsb2d47ag5lm0fmdmnm@google.com/2027-01-08T18:30:00-05:00",
+      "title": "Winter Acoustic Cafe",
+      "start": "2027-01-08T18:30:00-05:00",
+      "end": "2027-01-08T20:00:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=MWljZG82a2RzYjJkNDdhZzVsbTBmbWRtbm0gNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "4agjtrpv9gh2v3app3hg3fsj4b@google.com/2027-01-29T19:00:00-05:00",
+      "title": "MS Musical",
+      "start": "2027-01-29T19:00:00-05:00",
+      "end": "2027-01-29T21:30:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NGFnanRycHY5Z2gydjNhcHAzaGczZnNqNGIgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "7a76h1rf2vsrrn86i9gr9aof3r@google.com/2027-01-30T14:00:00-05:00",
+      "title": "MS Musical",
+      "start": "2027-01-30T14:00:00-05:00",
+      "end": "2027-01-30T16:30:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=N2E3NmgxcmYydnNycm44Nmk5Z3I5YW9mM3IgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "4dsmmjvc3r7cpe3mv9sqn9ej7g@google.com/2027-01-30T19:00:00-05:00",
+      "title": "MS Musical",
+      "start": "2027-01-30T19:00:00-05:00",
+      "end": "2027-01-30T21:30:00-05:00",
+      "allDay": false,
+      "location": "North Shore High School, 450 Glen Cove Ave, Glen Head, NY 11545, USA",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NGRzbW1qdmMzcjdjcGUzbXY5c3FuOWVqN2cgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    },
+    {
+      "id": "68rl6i3a0i5p3bdtp4qtes498l@google.com/2027-06-02T18:00:00-04:00",
+      "title": "NSHS Musician's Dinner",
+      "start": "2027-06-02T18:00:00-04:00",
+      "end": "2027-06-02T21:00:00-04:00",
+      "allDay": false,
+      "location": "",
+      "description": "",
+      "url": "https://calendar.google.com/calendar/event?eid=NjhybDZpM2EwaTVwM2JkdHA0cXRlczQ5OGwgNmZmZDA2ODAzNDNhYmE1N2RkMWJlY2I3NzU3ZTE4ZmE2YzY1YzFmYTE5YjI5Y2UzOGE1YzZmMmMzZjY0NWNiYUBn&ctz=America%2FNew_York"
+    }
+  ]
+}

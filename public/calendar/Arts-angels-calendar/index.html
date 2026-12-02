@@ -301,9 +301,31 @@ img#wpstats{display:none}
 <div aria-hidden="true" class="wp-block-spacer" style="margin-top:0;margin-bottom:0;height:14px"></div>
 <hr class="wp-block-separator alignfull has-alpha-channel-opacity" style="margin-top:0px;margin-bottom:0px"/>
 </header>
-
 <div aria-hidden="true" class="wp-block-spacer" style="height:60px"></div>
-<main class="wp-block-group is-layout-flow wp-block-group-is-layout-flow" id="wp--skip-link--target"><div class="entry-content wp-block-post-content is-layout-constrained wp-block-post-content-is-layout-constrained"><section aria-labelledby="calendar-heading" class="arts-calendar"><div class="arts-calendar-heading"><h1 id="calendar-heading">Calendar</h1><a class="arts-calendar-subscribe" href="https://calendar.google.com/calendar/u/0?cid=6ffd0680343aba57dd1becb7757e18fa6c65c1fa19b29ce38a5c6f2c3f645cba%40group.calendar.google.com" rel="noopener" target="_blank">Add to Google Calendar ↗</a></div><iframe class="arts-calendar-frame" height="700" referrerpolicy="strict-origin-when-cross-origin" src="https://calendar.google.com/calendar/embed?src=6ffd0680343aba57dd1becb7757e18fa6c65c1fa19b29ce38a5c6f2c3f645cba%40group.calendar.google.com&amp;ctz=America%2FNew_York&amp;showTitle=0&amp;showPrint=0&amp;showCalendars=0&amp;showTz=1&amp;wkst=1&amp;bgcolor=%23ffffff&amp;mode=MONTH" title="Arts Angels Calendar" width="100%"></iframe><p class="arts-calendar-fallback"><a href="https://calendar.google.com/calendar/embed?src=6ffd0680343aba57dd1becb7757e18fa6c65c1fa19b29ce38a5c6f2c3f645cba%40group.calendar.google.com&amp;ctz=America%2FNew_York&amp;showTitle=0&amp;showPrint=0&amp;showCalendars=0&amp;showTz=1&amp;wkst=1&amp;bgcolor=%23ffffff&amp;mode=MONTH" rel="noopener" target="_blank">Open calendar in Google Calendar ↗</a></p></section></div></main>
+<main class="wp-block-group is-layout-flow wp-block-group-is-layout-flow" id="wp--skip-link--target"><div class="entry-content wp-block-post-content is-layout-constrained wp-block-post-content-is-layout-constrained"><section aria-labelledby="calendar-heading" class="arts-calendar" data-native-calendar=""><div class="arts-calendar-heading"><h1 id="calendar-heading">Calendar</h1><a class="arts-calendar-subscribe" href="https://calendar.google.com/calendar/u/0?cid=6ffd0680343aba57dd1becb7757e18fa6c65c1fa19b29ce38a5c6f2c3f645cba%40group.calendar.google.com" rel="noopener" target="_blank">Add to Google Calendar ↗</a></div>
+<div class="calendar-load-state"><p aria-live="polite" id="calendar-status" role="status">Loading events…</p><button class="calendar-control" hidden="" id="calendar-retry" type="button">Try again</button></div>
+<div hidden="" id="calendar-body">
+<div class="calendar-toolbar">
+<div aria-label="Calendar navigation" class="calendar-navigation">
+<button aria-label="Previous month" class="calendar-control calendar-arrow" id="calendar-prev" type="button">←</button>
+<button class="calendar-control" id="calendar-today" type="button">Today</button>
+<button aria-label="Next month" class="calendar-control calendar-arrow" id="calendar-next" type="button">→</button>
+</div>
+<h2 aria-atomic="true" aria-live="polite" id="calendar-month-heading"></h2>
+<label class="calendar-picker-label"><span class="screen-reader-text">Choose month</span><input aria-label="Choose month" id="calendar-month-picker" type="month"/></label>
+</div>
+<div aria-labelledby="calendar-month-heading" class="calendar-month" role="table">
+<div class="calendar-weekdays" role="row"><span aria-label="Sunday" role="columnheader">Sun</span><span aria-label="Monday" role="columnheader">Mon</span><span aria-label="Tuesday" role="columnheader">Tue</span><span aria-label="Wednesday" role="columnheader">Wed</span><span aria-label="Thursday" role="columnheader">Thu</span><span aria-label="Friday" role="columnheader">Fri</span><span aria-label="Saturday" role="columnheader">Sat</span></div>
+<div class="calendar-days" id="calendar-days" role="rowgroup"></div>
+</div>
+<div class="calendar-meta"><span>All times Eastern</span><span id="calendar-updated"></span></div>
+<section aria-labelledby="calendar-day-heading" class="calendar-day-agenda"><h2 id="calendar-day-heading" tabindex="-1"></h2><div id="calendar-agenda"></div></section>
+</div>
+<noscript><p>Enable JavaScript to view this calendar, or use the Google Calendar link above.</p></noscript>
+<dialog aria-labelledby="calendar-event-title" class="calendar-dialog" id="calendar-event-dialog">
+<div class="calendar-dialog-content"><button class="calendar-control" id="calendar-event-close" type="button">Close ×</button><h2 id="calendar-event-title"></h2><p id="calendar-event-date"></p><p id="calendar-event-location"></p><div id="calendar-event-description"></div><a id="calendar-event-link" rel="noopener" target="_blank">View in Google Calendar ↗</a></div>
+</dialog>
+</section></div></main>
 <footer class="wp-block-template-part">
 <div class="wp-block-buttons is-content-justification-center is-layout-flex wp-container-core-buttons-is-layout-b4625da2 wp-block-buttons-is-layout-flex">
 <div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/calendar/Arts-angels-calendar/">↑ Top ↑</a></div>

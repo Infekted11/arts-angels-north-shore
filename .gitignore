@@ -2,3 +2,6 @@
 .netlify/
 
 _site/
+
+.superdesign/
+__pycache__/
