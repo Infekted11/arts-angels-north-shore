@@ -1,1 +1,38 @@
 [hidden]{display:none!important}.wp-block-navigation .submenu-open>.wp-block-navigation__submenu-container{opacity:1;visibility:visible;height:auto;width:auto;min-width:200px;overflow:visible}.image-preview{border:0;border-radius:8px;padding:16px;max-width:94vw;max-height:94vh;background:#fff}.image-preview::backdrop{background:#000c}.image-preview img{display:block;max-width:86vw;max-height:80vh;object-fit:contain}.image-preview button{display:block;margin:0 0 12px auto;cursor:pointer}
+
+@media (max-width: 599px) {
+  header.wp-block-template-part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 20px;
+    padding-top: 16px;
+  }
+  header.wp-block-template-part > .wp-block-group {
+    justify-content: flex-start !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  header.wp-block-template-part .wp-block-site-logo {
+    margin: 0;
+  }
+  header.wp-block-template-part > .wp-block-navigation {
+    justify-self: end;
+    justify-content: flex-end;
+    margin: 0 !important;
+  }
+  header.wp-block-template-part .wp-block-navigation__responsive-container-open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+  }
+  header.wp-block-template-part > .wp-block-separator {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 16px 0 0 !important;
+  }
+}
