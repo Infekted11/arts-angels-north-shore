@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 import re
 import shutil
+from build_blog import build as build_blog
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--base-path', default='/arts-angels-north-shore')
@@ -13,6 +14,7 @@ base = '/' + args.base_path.strip('/') if args.base_path.strip('/') else ''
 source = Path(__file__).resolve().parents[1] / 'public'
 output = Path(args.output)
 shutil.copytree(source, output, dirs_exist_ok=True)
+build_blog(output)
 for path in output.rglob('*'):
     if path.suffix not in {'.html', '.css'}:
         continue
