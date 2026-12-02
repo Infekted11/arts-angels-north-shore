@@ -1,0 +1,48 @@
+{
+  "copied": "2026-12-02",
+  "source": "https://artsangelsns.org",
+  "wordpress_site_id": 256780869,
+  "format": "standalone static HTML",
+  "pages": [
+    "/",
+    "/who-we-are/",
+    "/what-we-make-possible/",
+    "/events/",
+    "/calendar/Arts-angels-calendar/",
+    "/blog/",
+    "/be-an-angel/",
+    "/2026/09/30/meeting-slides/",
+    "/author/artsangelsnorthshore/",
+    "/2026/08/17/the-new-angels/",
+    "/category/uncategorized/"
+  ],
+  "asset_count": 62,
+  "errors": [],
+  "backend_features": "WordPress comments and subscriptions removed; external services retained as external links/embeds.",
+  "repaired_source_images": [
+    {
+      "original": "https://i0.wp.com/artsangelsatns.org/wp-content/uploads/2026/09/IMG_8792-edited-1024x506.jpeg?ssl=1",
+      "retrieved_from": "https://i0.wp.com/artsangelsns.org/wp-content/uploads/2026/09/IMG_8792-edited-1024x506.jpeg?ssl=1"
+    },
+    {
+      "original": "https://i0.wp.com/artsangelsatns.org/wp-content/uploads/2026/09/IMG_8676-edited-1024x872.jpeg?ssl=1",
+      "retrieved_from": "https://i0.wp.com/artsangelsns.org/wp-content/uploads/2026/09/IMG_8676-edited-1024x872.jpeg?ssl=1"
+    },
+    {
+      "original": "https://i0.wp.com/artsangelsatns.org/wp-content/uploads/2026/09/IMG_1693-edited-1024x891.jpeg?ssl=1",
+      "retrieved_from": "https://i0.wp.com/artsangelsns.org/wp-content/uploads/2026/09/IMG_1693-edited-1024x891.jpeg?ssl=1"
+    }
+  ],
+  "verification": {
+    "missing_sitemap_pages": [],
+    "broken_local_references": [],
+    "external_runtime_dependencies": [],
+    "browser_checks": [
+      "desktop footer tabs",
+      "privacy accordion",
+      "390px mobile menu open and close",
+      "mobile gallery dialog"
+    ],
+    "netlify": "Empty project created; no deploy or WordPress connection configured."
+  }
+}

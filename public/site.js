@@ -1,0 +1,24 @@
+/* Standalone interactions; no WordPress service or runtime is required. */
+for (const nav of document.querySelectorAll('.wp-block-navigation')) {
+  const panel=nav.querySelector('.wp-block-navigation__responsive-container');
+  const open=nav.querySelector('.wp-block-navigation__responsive-container-open');
+  const close=nav.querySelector('.wp-block-navigation__responsive-container-close');
+  const toggle=(show)=>{panel?.classList.toggle('is-menu-open',show);panel?.classList.toggle('has-modal-open',show);open?.setAttribute('aria-expanded',String(show));document.documentElement.classList.toggle('has-modal-open',show);if(show)close?.focus();else open?.focus();};
+  open?.addEventListener('click',()=>toggle(true)); close?.addEventListener('click',()=>toggle(false));
+  nav.addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false);if(e.key==='Tab'&&panel?.classList.contains('is-menu-open')){const all=[...panel.querySelectorAll('a,button')].filter(x=>x.getClientRects().length);const first=all[0],last=all.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}});
+  panel?.addEventListener('click',e=>{if(e.target.closest('a')&&panel.classList.contains('is-menu-open'))toggle(false);});
+  for(const button of nav.querySelectorAll('.wp-block-navigation-submenu__toggle'))button.addEventListener('click',()=>{const expanded=button.getAttribute('aria-expanded')==='true';button.setAttribute('aria-expanded',String(!expanded));button.parentElement.classList.toggle('submenu-open',!expanded);});
+}
+for(const group of document.querySelectorAll('.wp-block-tabs')){
+  const tabs=[...group.querySelectorAll('[role="tab"]')],panels=[...group.querySelectorAll('[role="tabpanel"]')];
+  const activate=i=>{tabs.forEach((t,j)=>{t.setAttribute('aria-selected',String(i===j));t.tabIndex=i===j?0:-1;});panels.forEach((p,j)=>p.hidden=i!==j);};
+  tabs.forEach((tab,i)=>{tab.addEventListener('click',()=>activate(i));tab.addEventListener('keydown',e=>{let j=i;if(e.key==='ArrowRight')j=(i+1)%tabs.length;else if(e.key==='ArrowLeft')j=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')j=0;else if(e.key==='End')j=tabs.length-1;else return;e.preventDefault();activate(j);tabs[j].focus();});});activate(0);
+}
+for(const item of document.querySelectorAll('.wp-block-accordion-item')){
+ const button=item.querySelector('.wp-block-accordion-heading__toggle'), panel=item.querySelector('.wp-block-accordion-panel');
+ if(!button||!panel)continue;
+ const toggle=show=>{button.setAttribute('aria-expanded',String(show));item.classList.toggle('is-open',show);panel.hidden=!show;};toggle(false);button.addEventListener('click',()=>toggle(button.getAttribute('aria-expanded')!=='true'));
+}
+for(const image of document.querySelectorAll('.tiled-gallery__item img[role="button"]')){
+ const open=()=>{const dialog=document.createElement('dialog');dialog.className='image-preview';const img=document.createElement('img');img.src=image.src;img.alt=image.alt;const close=document.createElement('button');close.textContent='Close';close.addEventListener('click',()=>dialog.close());dialog.append(close,img);document.body.append(dialog);dialog.addEventListener('close',()=>{dialog.remove();image.focus();});dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.showModal();};image.addEventListener('click',open);image.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
+}
