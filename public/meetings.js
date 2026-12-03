@@ -7,13 +7,11 @@
   const link = document.getElementById('meeting-link');
   const zone = 'America/New_York';
   const format = (value, options) => new Intl.DateTimeFormat('en-US', {timeZone: zone, ...options}).format(value);
-  fetch(new URL('calendar-events.json', script.src), {cache: 'no-cache'})
-    .then(response => {
-      if (!response.ok) throw new Error('Calendar unavailable');
-      return response.json();
-    })
-    .then(data => {
-      if (!Array.isArray(data.events)) throw new Error('Invalid calendar');
+  window.artsCalendarFeed.subscribe(data => {
+      time.hidden = true;
+      location.hidden = true;
+      link.href = new URL('calendar/', script.src).href;
+      link.textContent = 'View Calendar';
       const now = new Date();
       const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(now).map(part => [part.type, part.value]));
       const today = `${parts.year}-${parts.month}-${parts.day}`;
@@ -36,6 +34,7 @@
         link.href = meeting.url;
         link.textContent = 'View Meeting';
       }
-    })
-    .catch(() => { date.textContent = 'Meeting details are unavailable. Please check the calendar.'; });
+    }, (error, hasData) => {
+      if (!hasData) date.textContent = 'Meeting details are unavailable. Please check the calendar.';
+    });
 })();

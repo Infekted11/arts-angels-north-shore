@@ -8,10 +8,9 @@ async function render(events, ok = true) {
   const {document} = parseHTML('<span id="meeting-date"></span><p id="meeting-time" hidden></p><p id="meeting-location" hidden></p><a id="meeting-link" href="/calendar/">View Calendar</a>');
   document.currentScript = {src: 'https://example.com/site/meetings.js?v=1'};
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : ['2026-12-03T17:00:00Z'])); } }
-  vm.runInNewContext(source, {document, Date: Clock, Intl, URL, fetch: async url => {
-    assert.equal(url.href, 'https://example.com/site/calendar-events.json');
-    return {ok, json: async () => ({events})};
-  }});
+  vm.runInNewContext(source, {document, Date: Clock, Intl, URL, window: {artsCalendarFeed: {
+    subscribe(onData, onError) { if (ok) onData({events}); else onError(new Error('offline'), false); }
+  }}});
   await new Promise(resolve => setImmediate(resolve));
   return document;
 }

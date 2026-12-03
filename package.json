@@ -4,11 +4,12 @@
   "type": "module",
   "scripts": {
     "build:editor": "esbuild editor/app.js --bundle --format=esm --outfile=public/editor-app.js",
-    "test": "node --test tests/editor.test.mjs tests/worker.test.mjs tests/content.test.mjs",
+    "test": "node --test tests/editor.test.mjs tests/worker.test.mjs tests/content.test.mjs tests/meetings.test.mjs tests/calendar-live.test.mjs",
     "dev": "node scripts/serve.mjs"
   },
   "dependencies": {
-    "dompurify": "^3.3.0"
+    "dompurify": "^3.3.0",
+    "ical.js": "^2.2.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0",

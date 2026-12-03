@@ -1,8 +1,6 @@
 (() => {
-  const script = document.currentScript;
   const root = document.querySelector('[data-native-calendar]');
   if (!root) return;
-  const dataURL = new URL('calendar-events.json', script.src);
   const zone = 'America/New_York';
   const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date()).map(p => [p.type, p.value]));
   const today = `${todayParts.year}-${todayParts.month}-${todayParts.day}`;
@@ -132,28 +130,23 @@
     if (!/^\d{4}-\d{2}$/.test(e.target.value) || e.target.value < data.rangeStart.slice(0,7) || e.target.value >= data.rangeEnd.slice(0,7)) {e.target.value=month;return;}
     month=e.target.value;selected=month+'-01';render();
   });
-  async function load() {
-    $('#calendar-status').textContent = 'Loading events…';
-    $('#calendar-retry').hidden = true;
-    $('#calendar-body').hidden = true;
-    try {
-      const response = await fetch(dataURL, {cache:'no-cache'});
-      if (!response.ok) throw new Error('Feed unavailable');
-      data = await response.json();
-      if (!Array.isArray(data.events) || !data.rangeStart || !data.rangeEnd) throw new Error('Invalid calendar data');
-      $('#calendar-month-picker').min=data.rangeStart.slice(0,7);
-      $('#calendar-month-picker').max=shiftDay(data.rangeEnd,-1).slice(0,7);
-      if (today < data.rangeStart || today >= data.rangeEnd) {month=data.rangeStart.slice(0,7);selected=data.rangeStart;}
-      render();
-      const stale = Date.now()-Date.parse(data.updatedAt)>26*60*60*1000;
-      $('#calendar-status').textContent = stale ? 'Showing saved events. Calendar updates are delayed.' : '';
-      $('#calendar-updated').textContent = 'Updated ' + new Intl.DateTimeFormat('en-US',{timeZone:zone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(data.updatedAt));
-      $('#calendar-body').hidden = false;
-    } catch (error) {
-      $('#calendar-status').textContent = 'Events could not be loaded. Please try again.';
-      $('#calendar-retry').hidden = false;
-    }
-  }
-  $('#calendar-retry').addEventListener('click',load);
-  load();
+  $('#calendar-status').textContent = 'Loading events…';
+  $('#calendar-retry').hidden = true;
+  $('#calendar-body').hidden = true;
+  const subscription = window.artsCalendarFeed.subscribe((next, saved) => {
+    const firstLoad = !data;
+    data = next;
+    $('#calendar-month-picker').min=data.rangeStart.slice(0,7);
+    $('#calendar-month-picker').max=shiftDay(data.rangeEnd,-1).slice(0,7);
+    if (firstLoad && (today < data.rangeStart || today >= data.rangeEnd)) {month=data.rangeStart.slice(0,7);selected=data.rangeStart;}
+    render();
+    $('#calendar-status').textContent = saved ? 'Showing saved events. Live calendar updates are delayed.' : '';
+    $('#calendar-retry').hidden = !saved;
+    $('#calendar-updated').textContent = 'Updated ' + new Intl.DateTimeFormat('en-US',{timeZone:zone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(data.updatedAt));
+    $('#calendar-body').hidden = false;
+  }, (error, hasData) => {
+    $('#calendar-status').textContent = hasData ? 'Showing saved events. Live calendar updates are delayed.' : 'Events could not be loaded. Please try again.';
+    $('#calendar-retry').hidden = false;
+  });
+  $('#calendar-retry').addEventListener('click', () => subscription.refresh());
 })();

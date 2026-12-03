@@ -1,0 +1,8 @@
+{
+  "name": "arts-angels-calendar",
+  "main": "index.js",
+  "compatibility_date": "2026-12-02",
+  "account_id": "b54ec3e4481f79dc4673952fd5c1cf06",
+  "workers_dev": true,
+  "preview_urls": false
+}
