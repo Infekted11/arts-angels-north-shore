@@ -2214,6 +2214,13 @@ var GitHubPosts = class {
     if (!response.ok) throw new Error(data.error || "The publishing service could not complete this request. Your changes remain in the editor.");
     return data;
   }
+  async stageGalleryBlob(path, content) {
+    this.requireConnection();
+    const response = await fetch(`${this.endpoint}/gallery/upload?path=${encodeURIComponent(path)}`, { method: "POST", headers: { "Content-Type": "text/plain", Authorization: `Bearer ${this.#session}` }, body: content });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Photo upload failed. Your changes remain in the editor.");
+    return data;
+  }
   async connect(session) {
     if (!session) throw new Error("Sign in to continue.");
     this.#session = session;
@@ -2349,6 +2356,13 @@ var GitHubPosts = class {
   }
 };
 
+// editor/gallery-limits.js
+var GALLERY_PHOTO_BYTES = 20 * 1024 * 1024;
+var GALLERY_BATCH_BYTES = 200 * 1024 * 1024;
+var GALLERY_BATCH_COUNT = 50;
+var GALLERY_PART_BYTES = 3 * 1024 * 1024;
+var GALLERY_MEDIA_PATH = /^gallery\/media\/[a-f0-9-]{36}\/[0-9]{1,2}\.json$/;
+
 // editor/gallery.js
 var GALLERY_PATH = "public/gallery/photos.json";
 var GALLERY_DRAFT = "gallery/draft.json";
@@ -2373,14 +2387,24 @@ function validateGallery(value, draft = false) {
     ids.add(photo.id);
     if (photo.categoryId !== void 0 && !categoryIds.has(photo.categoryId)) throw new Error("Move photos out of a category before deleting it.");
     if (localImage.test(photo.src)) continue;
+    if (draft && /^draft-image:[a-f0-9-]{36}$/.test(photo.src)) {
+      const upload = photo.upload;
+      if (!upload || photo.src !== "draft-image:" + upload.id || !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(upload.type) || !Number.isSafeInteger(upload.size) || upload.size < 1 || upload.size > GALLERY_PHOTO_BYTES || !Array.isArray(upload.parts) || upload.parts.length && upload.parts.length !== Math.ceil(upload.size / GALLERY_PART_BYTES)) throw new Error("Invalid draft photo.");
+      upload.parts.forEach((part, index) => {
+        if (!part || part.path !== `gallery/media/${upload.id}/${index}.json` || !GALLERY_MEDIA_PATH.test(part.path) || !/^[a-f0-9]{40}$/.test(part.sha)) throw new Error("Invalid draft image part.");
+      });
+      pending++;
+      bytes += upload.size;
+      continue;
+    }
     const match = draft && photo.src.match(imageData);
     if (!match) throw new Error("Choose a PNG, JPEG, GIF or WebP photo.");
     const size = atob(match[2]).length;
-    if (size > 3 * 1024 * 1024) throw new Error("Each photo must be under 3 MB.");
+    if (size > GALLERY_PHOTO_BYTES) throw new Error("Each photo must be 20 MB or smaller.");
     pending++;
     bytes += size;
   }
-  if (pending > 20 || bytes > 6 * 1024 * 1024) throw new Error("Publish the current uploads before adding more. Each batch can contain up to 20 new photos totaling 6 MB.");
+  if (pending > GALLERY_BATCH_COUNT || bytes > GALLERY_BATCH_BYTES) throw new Error("Publish the current uploads before adding more. Each batch can contain up to 50 new photos totaling 200 MB.");
   return { ...value, categories };
 }
 function addGalleryCategory(value, name) {
@@ -2395,30 +2419,88 @@ var GitHubGallery = class {
   constructor(backend) {
     this.backend = backend;
     this.expected = null;
+    this.blobs = /* @__PURE__ */ new Map();
+    this.urls = /* @__PURE__ */ new Map();
+    this.stagedImages = /* @__PURE__ */ new Map();
+    this.onProgress = () => {
+    };
   }
   async open() {
     const { files } = await this.backend.snapshot();
     this.expected = { [GALLERY_PATH]: files.get(GALLERY_PATH) || null, [GALLERY_DRAFT]: files.get(GALLERY_DRAFT) || null };
-    const live = this.expected[GALLERY_PATH] ? validateGallery(await this.backend.readBlob(this.expected[GALLERY_PATH])) : { version: 1, photos: [] };
+    const live = this.expected[GALLERY_PATH] ? validateGallery(await this.backend.readBlob(this.expected[GALLERY_PATH])) : { version: 1, photos: [], categories: [] };
     this.value = this.expected[GALLERY_DRAFT] ? validateGallery(await decrypt(await this.backend.readBlob(this.expected[GALLERY_DRAFT]), this.backend.key, context), true) : live;
     return structuredClone(this.value);
   }
+  addFile(file) {
+    const id = crypto.randomUUID();
+    this.blobs.set(id, file);
+    return { id, src: "draft-image:" + id, alt: file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 500) || "Gallery photo", upload: { id, type: file.type, size: file.size, parts: [] } };
+  }
+  async file(photo) {
+    const upload = photo.upload;
+    if (this.blobs.has(upload.id)) return this.blobs.get(upload.id);
+    const pieces = [];
+    for (let index = 0; index < upload.parts.length; index++) {
+      const envelope = await this.backend.readBlob(upload.parts[index].sha);
+      const { data } = await decrypt(envelope, this.backend.key, `${context}:${upload.id}:${index}`);
+      pieces.push(fromBase64(data));
+    }
+    const blob = new Blob(pieces, { type: upload.type });
+    if (blob.size !== upload.size) throw new Error("This saved photo is incomplete. Reopen the gallery and try again.");
+    this.blobs.set(upload.id, blob);
+    return blob;
+  }
+  async preview(photo, base) {
+    if (!photo.src.startsWith("draft-image:")) return photo.src.startsWith("/") ? new URL(photo.src.slice(1), base).href : photo.src;
+    if (!this.urls.has(photo.upload.id)) this.urls.set(photo.upload.id, URL.createObjectURL(await this.file(photo)));
+    return this.urls.get(photo.upload.id);
+  }
   async save(value) {
     if (!this.expected) throw new Error("Reopen the gallery before saving.");
-    value = validateGallery(value, true);
-    const result = await this.backend.commit("Save encrypted gallery draft", [{ path: GALLERY_DRAFT, content: encode2(await encrypt(value, this.backend.key, context)) }], { ...this.expected });
+    const next = structuredClone(validateGallery(value, true)), staged = [];
+    for (let photoIndex = 0; photoIndex < next.photos.length; photoIndex++) {
+      const photo = next.photos[photoIndex], legacy = photo.src.match(imageData);
+      if (legacy) {
+        const id = crypto.randomUUID(), file2 = new Blob([fromBase64(legacy[2])], { type: "image/" + legacy[1] });
+        this.blobs.set(id, file2);
+        photo.src = "draft-image:" + id;
+        photo.upload = { id, type: file2.type, size: file2.size, parts: [] };
+      }
+      if (!photo.upload || photo.upload.parts.length) continue;
+      const upload = photo.upload, file = await this.file(photo);
+      for (let offset = 0, index = 0; offset < file.size; offset += GALLERY_PART_BYTES, index++) {
+        this.onProgress(`Saving photo ${photoIndex + 1} of ${next.photos.length}\u2026`);
+        const data = toBase64(new Uint8Array(await file.slice(offset, offset + GALLERY_PART_BYTES).arrayBuffer()));
+        const envelope = await encrypt({ data }, this.backend.key, `${context}:${upload.id}:${index}`);
+        const item = await this.backend.stageGalleryBlob(`gallery/media/${upload.id}/${index}.json`, encode2(envelope));
+        staged.push(item);
+        upload.parts.push({ path: item.path, sha: item.sha });
+      }
+    }
+    const result = await this.backend.commit("Save encrypted gallery draft", [...staged, { path: GALLERY_DRAFT, content: encode2(await encrypt(next, this.backend.key, context)) }], { ...this.expected });
     this.expected[GALLERY_DRAFT] = result.files.get(GALLERY_DRAFT);
-    this.value = structuredClone(value);
+    this.value = next;
+    return structuredClone(next);
   }
   async publish() {
     if (!this.expected?.[GALLERY_DRAFT]) throw new Error("Save the gallery draft before publishing.");
+    if (this.value.photos.some((photo) => photo.src.startsWith("data:"))) await this.save(this.value);
     const value = structuredClone(validateGallery(this.value, true)), uploads = [];
-    for (const photo of value.photos) {
-      const match = photo.src.match(imageData);
-      if (!match) continue;
-      const ext = match[1] === "jpeg" ? "jpg" : match[1];
-      photo.src = `/uploads/gallery/${crypto.randomUUID()}.${ext}`;
-      uploads.push({ path: "public" + photo.src, content: match[2] });
+    for (let index = 0; index < value.photos.length; index++) {
+      const photo = value.photos[index];
+      if (!photo.upload) continue;
+      this.onProgress(`Publishing photo ${index + 1} of ${value.photos.length}\u2026`);
+      const upload = photo.upload, file = await this.file(photo);
+      if (!this.stagedImages.has(upload.id)) {
+        const ext = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" }[upload.type];
+        const path = `public/uploads/gallery/${upload.id}.${ext}`;
+        this.stagedImages.set(upload.id, await this.backend.stageGalleryBlob(path, toBase64(new Uint8Array(await file.arrayBuffer()))));
+      }
+      const staged = this.stagedImages.get(upload.id);
+      uploads.push(staged);
+      photo.src = "/" + staged.path.slice(7);
+      delete photo.upload;
     }
     const result = await this.backend.commit("Publish gallery", [...uploads, { path: GALLERY_PATH, content: encode2(value) }, { path: GALLERY_DRAFT, content: encode2(await encrypt(value, this.backend.key, context)) }], { ...this.expected });
     this.expected = { [GALLERY_PATH]: result.files.get(GALLERY_PATH), [GALLERY_DRAFT]: result.files.get(GALLERY_DRAFT) };
@@ -2435,11 +2517,11 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
   section.innerHTML = `<div class="workspace-heading"><button type="button" id="gallery-back">\u2190 All posts</button><span id="gallery-state"></span></div>
     <h1>Gallery</h1><p>Upload photos and add a short description for each image.</p>
     <section class="gallery-category-editor" aria-labelledby="gallery-categories-heading"><h2 id="gallery-categories-heading">Categories</h2>
-    <p class="draft-note">Categories appear in the gallery in the order you create them. A category must be empty before you can delete it.</p>
+    <p class="draft-note">Newest categories appear first in the gallery. A category must be empty before you can delete it.</p>
     <div class="gallery-category-create"><label for="gallery-category-name">New category</label><input id="gallery-category-name" maxlength="80" placeholder="Category name"><button type="button" id="gallery-category-add">Add category</button></div>
     <ul id="gallery-categories"></ul></section>
     <button type="button" id="gallery-upload">Upload photos</button><input type="file" id="gallery-files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
-    <p class="draft-note">PNG, JPEG, GIF or WebP. Up to 3 MB per photo and 6 MB per upload batch.</p>
+    <p class="draft-note">PNG, JPEG, GIF or WebP. Up to 20 MB per photo and 200 MB per batch (50 new photos).</p>
     <div id="gallery-photos" class="gallery-editor-grid"></div>
     <div class="post-actions"><button type="button" id="gallery-save">Save gallery draft</button><button type="button" id="gallery-publish" class="primary">Publish gallery</button></div>
     <p class="draft-note">Changes stay encrypted in drafts until you publish. The gallery updates after deployment finishes.</p>`;
@@ -2450,6 +2532,7 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
   launch.textContent = "Gallery";
   document.querySelector(".library-heading").append(launch);
   const $ = (selector) => section.querySelector(selector);
+  store.onProgress = message;
   let value = null, dirty = false;
   const edited = () => {
     dirty = true;
@@ -2490,8 +2573,10 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
       const card = document.createElement("div");
       card.className = "gallery-photo-card";
       const img = document.createElement("img");
-      img.src = photo.src.startsWith("/") ? new URL(photo.src.slice(1), base).href : photo.src;
       img.alt = photo.alt;
+      store.preview(photo, base).then((src) => {
+        img.src = src;
+      }).catch((error) => message(error.message));
       const label = document.createElement("label");
       label.htmlFor = `gallery-alt-${photo.id}`;
       label.textContent = "Photo description";
@@ -2540,7 +2625,8 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
   }
   async function save() {
     for (const input of section.querySelectorAll("input[required]")) if (!input.reportValidity()) throw new Error("Add a description for each photo.");
-    await store.save(value);
+    value = await store.save(value);
+    render();
     dirty = false;
     $("#gallery-state").textContent = "Saved in drafts";
     message("Gallery draft saved.");
@@ -2582,18 +2668,20 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
   $("#gallery-files").addEventListener("change", () => task(async () => {
     const input = $("#gallery-files"), files = [...input.files];
     input.value = "";
+    if (files.length > GALLERY_BATCH_COUNT || files.reduce((sum, file) => sum + file.size, 0) > GALLERY_BATCH_BYTES) throw new Error("Select up to 50 photos totaling 200 MB per batch.");
     const additions = [];
     for (const file of files) {
-      if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(file.type) || file.size > 3 * 1024 * 1024) throw new Error("Choose PNG, JPEG, GIF or WebP photos under 3 MB each.");
-      const src = `data:${file.type};base64,${toBase64(new Uint8Array(await file.arrayBuffer()))}`;
-      const image = new Image();
-      image.src = src;
+      if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(file.type) || file.size > GALLERY_PHOTO_BYTES) throw new Error("Choose PNG, JPEG, GIF or WebP photos of 20 MB or smaller each.");
+      const preview = URL.createObjectURL(file), image = new Image();
+      image.src = preview;
       try {
         await image.decode();
       } catch {
         throw new Error(`${file.name} could not be opened as an image.`);
+      } finally {
+        URL.revokeObjectURL(preview);
       }
-      additions.push({ id: crypto.randomUUID(), src, alt: file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 500) || "Gallery photo" });
+      additions.push(store.addFile(file));
     }
     if (!additions.length) return;
     const next = { ...value, photos: [...value.photos, ...additions] };

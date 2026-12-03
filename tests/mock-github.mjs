@@ -7,7 +7,7 @@ export class MockGitHub {
   files(){return this.trees.get(this.commits.get(this.head));}
   async handle(url,options={}){
     const path=new URL(url).pathname.replace('/repos/Infekted11/arts-angels-north-shore','');
-    const method=options.method||'GET',body=options.body?JSON.parse(options.body):null;
+    const method=options.method||'GET',body=options.body?JSON.parse(typeof options.body==='string'?options.body:await new Response(options.body).text()):null;
     const headers=new Headers(options.headers);
     if(headers.get('authorization')!=='Bearer test-token')return Response.json({message:'Unauthorized'},{status:401});
     let data;
@@ -15,7 +15,7 @@ export class MockGitHub {
     else if(path.startsWith('/git/commits/')&&method==='GET')data={tree:{sha:this.commits.get(path.split('/').pop())}};
     else if(path.startsWith('/git/trees/')&&method==='GET')data={truncated:false,tree:[...this.trees.get(path.split('/').pop())].map(([path,sha])=>({path,sha,type:'blob'}))};
     else if(path.startsWith('/git/blobs/')&&method==='GET')data={content:Buffer.from(this.blobs.get(path.split('/').pop())).toString('base64'),encoding:'base64'};
-    else if(path==='/git/blobs'&&method==='POST')data={sha:this.blob(Buffer.from(body.content,'base64').toString())};
+    else if(path==='/git/blobs'&&method==='POST')data={sha:this.blob(Buffer.from(body.content,'base64'))};
     else if(path==='/git/trees'&&method==='POST'){
       const files=new Map(this.trees.get(body.base_tree));for(const file of body.tree){if(file.sha)files.set(file.path,file.sha);else files.delete(file.path);}data={sha:this.tree(files)};
     }else if(path==='/git/commits'&&method==='POST')data={sha:this.commit(body.tree)};

@@ -60,13 +60,13 @@ class GalleryBuildTests(unittest.TestCase):
         soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
         self.assertEqual(soup.img['src'], src)
 
-    def test_category_sections_follow_creation_order_and_keep_uncategorized_photos(self):
+    def test_newest_category_sections_appear_first_and_keep_uncategorized_photos(self):
         value = {'version': 1, 'categories': [{'id': 'music', 'name': 'Music'}, {'id': 'art', 'name': 'Art'}, {'id': 'empty', 'name': 'Empty'}],
                  'photos': [{**self.photo, 'id': 'a', 'categoryId': 'art'}, {**self.photo, 'id': 'b', 'categoryId': 'music'}, self.photo]}
         (self.root/'gallery/photos.json').write_text(json.dumps(value))
         build_gallery(self.root)
         soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
-        self.assertEqual([h.get_text() for h in soup.select('.gallery-category h2')], ['Music', 'Art', 'Uncategorized'])
+        self.assertEqual([h.get_text() for h in soup.select('.gallery-category h2')], ['Art', 'Music', 'Uncategorized'])
         self.assertEqual(len(soup.select('.gallery-grid img')), 3)
         build_gallery(self.root)
         self.assertEqual(len(BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser').select('.gallery-category')), 3)

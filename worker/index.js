@@ -1,9 +1,15 @@
+import {GALLERY_PHOTO_BYTES,GALLERY_MEDIA_PATH,GALLERY_IMAGE_PATH} from '../editor/gallery-limits.js';
 const REPO='Infekted11/arts-angels-north-shore',BRANCH='main';
 const ORIGINS=new Set(['https://artsangelsns.org','https://infekted11.github.io']);
 const encoder=new TextEncoder();
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 const base64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(s);};
-const unbase64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const unbase64=s=>{
+  if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);
+  const binary=atob(s),bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  return bytes;
+};
 export async function verifier(proof){return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(proof))));}
 const equal=(a,b)=>{if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;};
 async function hmacKey(secret){return crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);}
@@ -20,23 +26,28 @@ export async function verifySession(token,secret,now=Date.now()){
 function allowedPath(path,content){
   if(typeof path!=='string')return false;
   if(path==='gallery/draft.json'||path==='public/gallery/photos.json')return true;
+  if(GALLERY_MEDIA_PATH.test(path))return true;
   if(/^drafts\/[a-zA-Z0-9_-]{1,160}\.json$/.test(path))return true;
   if(/^posts\/[a-zA-Z0-9_-]{1,160}\.json$/.test(path))return true;
   if(/^posts\/[a-zA-Z0-9_-]{1,160}\.md$/.test(path))return content===null;
   return /^public\/uploads\/[a-zA-Z0-9_-]{1,160}\/[a-f0-9-]{36}\.(png|jpg|jpeg|gif|webp|pdf|txt|docx)$/.test(path);
 }
 export function validateChanges(changes,expected){
-  if(!Array.isArray(changes)||!changes.length||changes.length>30||!expected||typeof expected!=='object'||Array.isArray(expected))throw new Error('Invalid changes.');
+  if(!Array.isArray(changes)||!changes.length||changes.length>200||changes.length>30&&!changes.every(c=>c&&[GALLERY_MEDIA_PATH.test(c.path),GALLERY_IMAGE_PATH.test(c.path),c.path==='gallery/draft.json',c.path==='public/gallery/photos.json'].some(Boolean))||!expected||typeof expected!=='object'||Array.isArray(expected))throw new Error('Invalid changes.');
   const seen=new Set();
   for(const change of changes){
     if(!change||!allowedPath(change.path,change.content)||seen.has(change.path))throw new Error('Only blog posts, gallery photos, encrypted drafts and attachments can be changed.');
     seen.add(change.path);
     if(!Object.hasOwn(expected,change.path))throw new Error('A revision is required for every changed file.');
+    if(change.sha!==undefined){
+      if(change.content!==undefined||!(GALLERY_MEDIA_PATH.test(change.path)||GALLERY_IMAGE_PATH.test(change.path))||!/^[a-f0-9]{40}$/.test(change.sha)||typeof change.receipt!=='string')throw new Error('Invalid staged photo.');
+      continue;
+    }
     if(change.content===null){if(change.path==='gallery/draft.json'||change.path==='public/gallery/photos.json')throw new Error('Save an empty gallery instead of deleting its catalog.');continue;}
     if(typeof change.content!=='string'||change.content.length>17000000||!/^[A-Za-z0-9+/]*={0,2}$/.test(change.content))throw new Error('Invalid file contents.');
     if(change.path.endsWith('.json')){
       let value;try{value=JSON.parse(new TextDecoder().decode(unbase64(change.content)));}catch{throw new Error('Invalid JSON file.');}
-      if(change.path.startsWith('drafts/')||change.path==='gallery/draft.json'){
+      if(change.path.startsWith('drafts/')||change.path==='gallery/draft.json'||GALLERY_MEDIA_PATH.test(change.path)){
         if(value.version!==1||typeof value.iv!=='string'||unbase64(value.iv).length!==12||typeof value.data!=='string'||value.data.length<24||!/^[A-Za-z0-9+/]+={0,2}$/.test(value.data))throw new Error('Drafts must be encrypted.');
       }else if(change.path==='public/gallery/photos.json'){
         if(value?.version!==1||!Array.isArray(value.photos)||value.photos.length>200)throw new Error('Invalid gallery.');
@@ -87,6 +98,38 @@ export function createWorker(fetchGitHub=fetch){
         if(!response.ok){const error=new Error([409,422].includes(response.status)?'This post changed in another window. Reopen it before saving.':'GitHub could not complete this request. Your changes remain in the editor.');error.status=[409,422].includes(response.status)?409:502;throw error;}
         return response.json();
       };
+      const receiptFor=async(path,sha)=>base64(new Uint8Array(await crypto.subtle.sign('HMAC',await hmacKey(env.SESSION_SECRET),encoder.encode(`${path}\n${sha}`))));
+      if(path==='/gallery/upload'&&request.method==='POST'){
+        const target=new URL(request.url).searchParams.get('path')||'';
+        const privatePart=GALLERY_MEDIA_PATH.test(target);
+        if(!privatePart&&!GALLERY_IMAGE_PATH.test(target))throw new Error('Invalid gallery upload path.');
+        const limit=privatePart?8*1024*1024:Math.ceil(GALLERY_PHOTO_BYTES/3)*4;
+        if(Number(request.headers.get('Content-Length'))>limit)return json({error:'Each photo must be 20 MB or smaller.'},413);
+        let response;
+        if(privatePart){
+          let length=0;
+          const limited=request.body.pipeThrough(new TransformStream({transform(chunk,controller){length+=chunk.byteLength;if(length>limit)throw new Error('Image part is too large.');controller.enqueue(chunk);}}));
+          const content=await new Response(limited).text();
+          if(content.length>limit)return json({error:'Image part is too large.'},413);
+          validateChanges([{path:target,content}],{[target]:null});
+          response=await github('/git/blobs',{content,encoding:'base64'});
+        }else{
+          let length=0;
+          const stream=request.body.pipeThrough(new TransformStream({
+            start(controller){controller.enqueue(encoder.encode('{"encoding":"base64","content":"'));},
+            transform(chunk,controller){
+              length+=chunk.byteLength;
+              if(length>limit||!/^[A-Za-z0-9+/=]*$/.test(new TextDecoder().decode(chunk)))throw new Error('Invalid or oversized image upload.');
+              controller.enqueue(chunk);
+            },
+            flush(controller){if(!length)throw new Error('Choose an image to upload.');controller.enqueue(encoder.encode('"}'));}
+          }));
+          const uploaded=await fetchGitHub(`https://api.github.com/repos/${REPO}/git/blobs`,{method:'POST',headers:{Authorization:`Bearer ${env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'Arts-Angels-Editor'},body:stream,duplex:'half'});
+          if(!uploaded.ok)throw new Error('GitHub could not upload this photo. Try again.');
+          response=await uploaded.json();
+        }
+        return json({path:target,sha:response.sha,receipt:await receiptFor(target,response.sha)});
+      }
       const snapshot=async()=>{
         const ref=await github(`/git/ref/heads/${BRANCH}`),commit=await github(`/git/commits/${ref.object.sha}`),tree=await github(`/git/trees/${commit.tree.sha}?recursive=1`);
         if(tree.truncated)throw new Error('Repository listing was incomplete. No changes were made.');
@@ -98,12 +141,13 @@ export function createWorker(fetchGitHub=fetch){
         if(Number(request.headers.get('Content-Length'))>18000000)return json({error:'Post is too large.'},413);
         const raw=await request.text();if(raw.length>18000000)return json({error:'Post is too large.'},413);
         const {changes,expected,message}=JSON.parse(raw);validateChanges(changes,expected);
+        for(const change of changes)if(change.sha!==undefined&&!equal(change.receipt,await receiptFor(change.path,change.sha)))throw new Error('Invalid photo upload receipt. Upload this photo again.');
         const current=await snapshot(),files=new Map(current.files);
         for(const [path,sha] of Object.entries(expected))if((files.get(path)||null)!==sha)return json({error:'This post changed in another window. Reopen it before saving.'},409);
         const tree=[];
         for(const change of changes){
           if(change.content===null&&!files.has(change.path))continue;
-          const sha=change.content===null?null:(await github('/git/blobs',{content:change.content,encoding:'base64'})).sha;
+          const sha=change.sha??(change.content===null?null:(await github('/git/blobs',{content:change.content,encoding:'base64'})).sha);
           tree.push({path:change.path,mode:'100644',type:'blob',sha});
         }
         if(!tree.length)return json({files:[]});

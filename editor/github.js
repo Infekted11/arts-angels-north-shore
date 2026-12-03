@@ -12,6 +12,13 @@ export class GitHubPosts {
     if(!response.ok)throw new Error(data.error||'The publishing service could not complete this request. Your changes remain in the editor.');
     return data;
   }
+  async stageGalleryBlob(path, content) {
+    this.requireConnection();
+    const response=await fetch(`${this.endpoint}/gallery/upload?path=${encodeURIComponent(path)}`,{method:'POST',headers:{'Content-Type':'text/plain',Authorization:`Bearer ${this.#session}`},body:content});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Photo upload failed. Your changes remain in the editor.');
+    return data;
+  }
   async connect(session){
     if(!session)throw new Error('Sign in to continue.');this.#session=session;
     try{await this.refresh();}catch(error){this.#session='';throw error;}

@@ -43,8 +43,8 @@ def build_gallery(output):
         figure = soup.new_tag('figure', attrs={'class': 'tiled-gallery__item'})
         figure.append(soup.new_tag('img', src=src, alt=alt, loading='eager' if index < 3 else 'lazy', decoding='async', role='button', tabindex='0', attrs={'aria-haspopup': 'dialog', 'aria-label': 'Enlarge photo: '+alt}))
         figures.append((photo.get('categoryId'), figure))
-    # Category array order is creation order; existing unassigned photos stay visible.
-    groups = [(category['id'], category['name']) for category in categories] + [(None, 'Uncategorized' if categories else None)]
+    # Newest categories appear first; existing unassigned photos stay visible.
+    groups = [(category['id'], category['name']) for category in reversed(categories)] + [(None, 'Uncategorized' if categories else None)]
     for identity, name in groups:
         photos = [figure for category_id, figure in figures if category_id == identity]
         if not photos:
