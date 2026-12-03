@@ -22,3 +22,27 @@ for(const item of document.querySelectorAll('.wp-block-accordion-item')){
 for(const image of document.querySelectorAll('.tiled-gallery__item img[role="button"]')){
  const open=()=>{const dialog=document.createElement('dialog');dialog.className='image-preview';const img=document.createElement('img');img.src=image.src;img.alt=image.alt;const close=document.createElement('button');close.textContent='Close';close.addEventListener('click',()=>dialog.close());dialog.append(close,img);document.body.append(dialog);dialog.addEventListener('close',()=>{dialog.remove();image.focus();});dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.showModal();};image.addEventListener('click',open);image.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
 }
+
+// Keep the return-to-top control within reach on long pages.
+const footerTopLinks = [...document.querySelectorAll('footer .wp-block-button a')]
+  .filter(link => link.textContent.trim() === '↑ Top ↑');
+if (footerTopLinks.length) {
+  for (const link of footerTopLinks) {
+    const wrapper = link.closest('.wp-block-buttons');
+    if (wrapper?.querySelectorAll('a, button').length === 1) wrapper.remove();
+    else link.closest('.wp-block-button').remove();
+  }
+  const backToTop = document.createElement('button');
+  backToTop.type = 'button';
+  backToTop.className = 'back-to-top';
+  backToTop.textContent = '↑';
+  backToTop.setAttribute('aria-label', 'Back to top');
+  backToTop.hidden = true;
+  backToTop.addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  });
+  document.body.append(backToTop);
+  const updateBackToTop = () => { backToTop.hidden = window.scrollY < 240; };
+  window.addEventListener('scroll', updateBackToTop, { passive: true });
+  updateBackToTop();
+}
