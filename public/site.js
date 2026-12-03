@@ -50,3 +50,37 @@ if (footerTopLinks.length) {
   window.addEventListener('scroll', updateBackToTop, { passive: true });
   updateBackToTop();
 }
+
+// Follow section links after tabs, accordions and page assets are ready.
+const scrollToPageAnchor = (hash, behavior = 'smooth') => {
+  let id;
+  try { id = decodeURIComponent(hash.slice(1)); } catch { return false; }
+  const target = document.getElementById(id) || [...document.getElementsByName(id)][0];
+  if (!target) return false;
+  const ancestors = [];
+  for (let parent = target; parent; parent = parent.parentElement) ancestors.unshift(parent);
+  for (const parent of ancestors) {
+    if (parent.matches('.wp-block-tab-panel[hidden]')) {
+      document.getElementById(parent.getAttribute('aria-labelledby'))?.click();
+    }
+    if (parent.matches('.wp-block-accordion-panel[hidden]')) {
+      parent.closest('.wp-block-accordion-item')?.querySelector('.wp-block-accordion-heading__toggle')?.click();
+    }
+  }
+  target.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : behavior });
+  return true;
+};
+document.addEventListener('click', event => {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = event.target.closest('a[href]');
+  if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self') || link.getAttribute('role') === 'tab') return;
+  const url = new URL(link.href, location.href);
+  if (!url.hash || url.origin !== location.origin || url.pathname !== location.pathname || url.search !== location.search) return;
+  if (!scrollToPageAnchor(url.hash)) return;
+  event.preventDefault();
+  if (location.hash !== url.hash) history.pushState(null, '', url.hash);
+});
+const scrollToCurrentAnchor = () => { if (location.hash) scrollToPageAnchor(location.hash, 'instant'); };
+window.addEventListener('hashchange', scrollToCurrentAnchor);
+if (document.readyState === 'complete') scrollToCurrentAnchor();
+else window.addEventListener('load', scrollToCurrentAnchor, { once: true });
