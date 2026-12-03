@@ -37,12 +37,16 @@ if (footerTopLinks.length) {
   backToTop.className = 'back-to-top';
   backToTop.textContent = '↑';
   backToTop.setAttribute('aria-label', 'Back to top');
-  backToTop.hidden = true;
+  backToTop.inert = true;
   backToTop.addEventListener('click', () => {
     window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   });
   document.body.append(backToTop);
-  const updateBackToTop = () => { backToTop.hidden = window.scrollY < 240; };
+  const updateBackToTop = () => {
+    const visible = window.scrollY >= 240;
+    backToTop.classList.toggle('is-visible', visible);
+    backToTop.inert = !visible;
+  };
   window.addEventListener('scroll', updateBackToTop, { passive: true });
   updateBackToTop();
 }
