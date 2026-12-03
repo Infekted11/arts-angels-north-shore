@@ -2190,17 +2190,15 @@ async function decrypt(envelope, key, context) {
   return JSON.parse(decoder.decode(data));
 }
 
-// public/editor-api.js
-var EDITOR_API = "https://arts-angels-editor.artsangelsnorthshore.workers.dev";
-
-// editor/github.js
+// editor/posts.js
 var encoder2 = new TextEncoder();
 var decoder2 = new TextDecoder();
 var encode = (value) => toBase64(encoder2.encode(typeof value === "string" ? value : JSON.stringify(value, null, 2) + "\n"));
-var GitHubPosts = class {
+var Posts = class {
   #session = "";
-  constructor({ key, seed, clean, endpoint = EDITOR_API }) {
+  constructor({ key, seed, clean, endpoint, sessionHeaders }) {
     this.endpoint = endpoint;
+    this.sessionHeaders = sessionHeaders;
     this.key = key;
     this.seed = seed;
     this.clean = clean;
@@ -2209,7 +2207,7 @@ var GitHubPosts = class {
     this.tree = /* @__PURE__ */ new Map();
   }
   async request(path, body, method = body ? "POST" : "GET") {
-    const response = await fetch(`${this.endpoint}${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.#session}` }, ...body ? { body: JSON.stringify(body) } : {} });
+    const response = await fetch(`${this.endpoint}${path}`, { method, headers: { "Content-Type": "application/json", ...this.sessionHeaders(this.#session) }, ...body ? { body: JSON.stringify(body) } : {} });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "The publishing service could not complete this request. Your changes remain in the editor.");
     return data;
@@ -2323,7 +2321,7 @@ var GitHubPosts = class {
       const result = await this.commit("Publish blog post", [...uploads, ...removedUploads, { path: postPath, content: encode(post) }, { path: draftPath, content: encode(await encrypt(post, this.key, `aans:draft:${id}`)) }], expected);
       this.live.set(id, post);
       this.drafts.set(id, { post, revision: result.files.get(draftPath) });
-      return { revision: result.files.get(draftPath), commit: result.commit };
+      return { revision: result.files.get(draftPath), deployment: result.deployment };
     }
     if (action === "unpublish") {
       if (!original) throw new Error("Post is not published.");
@@ -2331,7 +2329,7 @@ var GitHubPosts = class {
       const result = await this.commit("Unpublish blog post", [{ path: postPath, content: encode({ id, unpublished: true }) }, ...!entry ? [{ path: draftPath, content: encode(await encrypt(draft, this.key, `aans:draft:${id}`)) }] : []], expected);
       this.live.delete(id);
       if (!entry) this.drafts.set(id, { post: draft, revision: result.files.get(draftPath) });
-      return { revision: this.drafts.get(id).revision, commit: result.commit };
+      return { revision: this.drafts.get(id).revision, deployment: result.deployment };
     }
     if (action === "delete") {
       const paths = [postPath, draftPath, ...[...this.tree.keys()].filter((path) => path.startsWith(`public/uploads/${id}/`))];
@@ -2346,6 +2344,17 @@ var GitHubPosts = class {
       return { commit: result?.commit };
     }
     throw new Error("Unknown action.");
+  }
+};
+
+// public/editor-api.js
+var EDITOR_API = "https://bstadvzfypzgpntlytnu.supabase.co/functions/v1/editor";
+var EDITOR_PUBLIC_KEY = "sb_publishable_3XKWapxSAbWNN4PETJCCLQ_2e2fcxG5";
+
+// editor/supabase.js
+var SupabasePosts = class extends Posts {
+  constructor(options) {
+    super({ ...options, endpoint: options.endpoint || EDITOR_API, sessionHeaders: (session) => ({ Authorization: `Bearer ${EDITOR_PUBLIC_KEY}`, apikey: EDITOR_PUBLIC_KEY, "X-Editor-Session": session }) });
   }
 };
 
@@ -2445,7 +2454,7 @@ async function startEditor({ key, base, session }) {
   };
   const response = await fetch(new URL("editor/posts.json", base), { cache: "no-store" });
   if (!response.ok) throw new Error("Unable to load posts.");
-  const backend = new GitHubPosts({ key, seed: await response.json(), clean });
+  const backend = new SupabasePosts({ key, seed: await response.json(), clean });
   await backend.connect(session);
   const $ = (selector) => document.querySelector(selector);
   let current = null, revision = null, published = false, dirty = false, busy = false, savedRange = null;
@@ -2589,17 +2598,17 @@ async function startEditor({ key, base, session }) {
     published = true;
     renderBody(backend.open(current).post.body);
     $("#post-state").textContent = "Publication queued";
-    message("Published to GitHub. The live site will update when deployment finishes.");
+    message(result.deployment === "queued" ? "Published. The live site will update when deployment finishes." : "Published in Supabase. The live site will update with the next scheduled build (within an hour).");
   }));
   $("#unpublish").addEventListener("click", () => task(async () => {
     if (!confirm("Unpublish this post? A private draft will remain.")) return;
     if (dirty) await save();
-    await api("unpublish", { id: current });
+    const result = await api("unpublish", { id: current });
     published = false;
     const data = await api(`post/${current}`);
     revision = data.revision;
     $("#post-state").textContent = "Unpublished draft";
-    message("Unpublished in GitHub. The live site will update when deployment finishes.");
+    message(result.deployment === "queued" ? "Unpublished. The live site will update when deployment finishes." : "Unpublished in Supabase. The live site will update with the next scheduled build (within an hour).");
   }));
   $("#delete").addEventListener("click", () => task(async () => {
     if (!confirm("Delete this post and its draft permanently?")) return;

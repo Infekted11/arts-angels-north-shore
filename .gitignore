@@ -12,3 +12,6 @@ playwright-report/
 test-results/
 
 .wrangler/
+
+.supabase-content/
+.supabase-content-staging/

@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import {GitHubPosts} from './github.js';
+import {SupabasePosts} from './supabase.js';
 import {toBase64} from '../public/editor-crypto.js';
 import {attachmentLink,hydrateAttachments,serializeAttachments,normalizeLinkURL} from './content.js';
 export async function startEditor({key,base,session}){
@@ -23,7 +23,7 @@ const displayBody=body=>{
 };
 const response=await fetch(new URL('editor/posts.json',base),{cache:'no-store'});
 if(!response.ok)throw new Error('Unable to load posts.');
-const backend=new GitHubPosts({key,seed:await response.json(),clean});
+const backend=new SupabasePosts({key,seed:await response.json(),clean});
 await backend.connect(session);
 const $=selector=>document.querySelector(selector);
 let current=null,revision=null,published=false,dirty=false,busy=false,savedRange=null;
@@ -90,14 +90,14 @@ $('#back').addEventListener('click',()=>task(async()=>{if(dirty){await save();}a
 $('#publish').addEventListener('click',()=>task(async()=>{
   if(!confirm(published?'Publish these changes to the live post?':'Publish this post?'))return;
   if(dirty||!revision)await save();
-  const result=await api('publish',{id:current,revision});revision=result.revision;published=true;renderBody(backend.open(current).post.body);$('#post-state').textContent='Publication queued';message('Published to GitHub. The live site will update when deployment finishes.');
+  const result=await api('publish',{id:current,revision});revision=result.revision;published=true;renderBody(backend.open(current).post.body);$('#post-state').textContent='Publication queued';message(result.deployment==='queued'?'Published. The live site will update when deployment finishes.':'Published in Supabase. The live site will update with the next scheduled build (within an hour).');
 }));
 $('#unpublish').addEventListener('click',()=>task(async()=>{
   if(!confirm('Unpublish this post? A private draft will remain.'))return;
   if(dirty)await save();
-  await api('unpublish',{id:current});published=false;
+  const result=await api('unpublish',{id:current});published=false;
   const data=await api(`post/${current}`);revision=data.revision;
-  $('#post-state').textContent='Unpublished draft';message('Unpublished in GitHub. The live site will update when deployment finishes.');
+  $('#post-state').textContent='Unpublished draft';message(result.deployment==='queued'?'Unpublished. The live site will update when deployment finishes.':'Unpublished in Supabase. The live site will update with the next scheduled build (within an hour).');
 }));
 $('#delete').addEventListener('click',()=>task(async()=>{
   if(!confirm('Delete this post and its draft permanently?'))return;

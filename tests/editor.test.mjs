@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {deriveKey,encrypt,decrypt,toBase64} from '../public/editor-crypto.js';
 import {GitHubPosts} from '../editor/github.js';
 import {parseHTML} from 'linkedom';
 import {mockWorker} from './mock-worker.mjs';
 const kdf={name:'PBKDF2',iterations:600000,salt:toBase64(crypto.getRandomValues(new Uint8Array(32)))};
-const seed=JSON.parse(readFileSync('_site/editor/posts.json','utf8'));
+const seed=[{id:'2026-01-01-example',source:'2026-01-01-example.md',title:'Existing article',body:'<p>Existing article.</p>',date:'2026-01-01',url:'/2026/01/01/example/',updatedAt:'2026-01-01T00:00:00.000Z'}];
 test('authenticated encryption rejects wrong keys, modified content and swapped draft IDs',async()=>{
   const key=await deriveKey('test password',kdf),wrong=await deriveKey('wrong password',kdf);
   const post={title:'Private post',body:'Private body'};
