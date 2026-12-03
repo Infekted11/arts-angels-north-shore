@@ -27,7 +27,14 @@ await page.locator('#title').fill('Browser test draft');await page.locator('#con
 await page.locator('#contents').press('ControlOrMeta+End');await page.locator('#contents').press('ControlOrMeta+b');await page.keyboard.type(' Bold text');await page.locator('#contents').press('ControlOrMeta+b');
 await page.locator('#contents').press('ControlOrMeta+i');await page.keyboard.type(' Italic text');await page.locator('#contents').press('ControlOrMeta+i');
 assert(await page.locator('#contents b,#contents strong').count());assert(await page.locator('#contents i,#contents em').count());
-await page.locator('#file').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:Buffer.from('PRIVATE ATTACHMENT')});await page.locator('#contents a').waitFor();
+await page.locator('#contents').press('ControlOrMeta+k');
+await page.locator('#link-text').fill('Calendar');await page.locator('#link-url').fill('/calendar/');
+await page.getByRole('button',{name:'Save link',exact:true}).click();
+await page.locator('#contents a').filter({hasText:'Calendar'}).click();
+await page.getByRole('button',{name:'Remove link',exact:true}).click();
+assert.equal(await page.locator('#contents a').count(),0);
+await page.locator('#file').setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:Buffer.from('PRIVATE ATTACHMENT')});await page.locator('#attachments a').waitFor();
+assert.equal(await page.locator('#contents .editor-attachment').count(),0);
 await page.getByRole('button',{name:'Save draft',exact:true}).click();await page.getByText('Draft saved.',{exact:true}).waitFor();
 const draftPath=[...mock.files().keys()].find(path=>path.startsWith('drafts/'));assert(draftPath);
 assert(!mock.blobs.get(mock.files().get(draftPath)).includes('Browser test draft'));assert(!mock.blobs.get(mock.files().get(draftPath)).includes('PRIVATE ATTACHMENT'));
