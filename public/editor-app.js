@@ -2193,6 +2193,13 @@ async function decrypt(envelope, key, context2) {
 // public/editor-api.js
 var EDITOR_API = "https://arts-angels-editor.artsangelsnorthshore.workers.dev";
 
+// editor/gallery-limits.js
+var GALLERY_PHOTO_BYTES = 20 * 1024 * 1024;
+var GALLERY_BATCH_BYTES = 200 * 1024 * 1024;
+var GALLERY_BATCH_COUNT = 50;
+var GALLERY_PART_BYTES = 3 * 1024 * 1024;
+var GALLERY_MEDIA_PATH = /^gallery\/media\/[a-f0-9-]{36}\/[0-9]{1,2}\.json$/;
+
 // editor/github.js
 var encoder2 = new TextEncoder();
 var decoder2 = new TextDecoder();
@@ -2216,7 +2223,7 @@ var GitHubPosts = class {
   }
   async stageGalleryBlob(path, content) {
     this.requireConnection();
-    const response = await fetch(`${this.endpoint}/gallery/upload?path=${encodeURIComponent(path)}`, { method: "POST", headers: { "Content-Type": "text/plain", Authorization: `Bearer ${this.#session}` }, body: content });
+    const response = await fetch(`${this.endpoint}/gallery/upload?path=${encodeURIComponent(path)}`, { method: "POST", headers: { "Content-Type": GALLERY_MEDIA_PATH.test(path) ? "application/json" : "text/plain", Authorization: `Bearer ${this.#session}` }, body: content });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Photo upload failed. Your changes remain in the editor.");
     return data;
@@ -2356,13 +2363,6 @@ var GitHubPosts = class {
   }
 };
 
-// editor/gallery-limits.js
-var GALLERY_PHOTO_BYTES = 20 * 1024 * 1024;
-var GALLERY_BATCH_BYTES = 200 * 1024 * 1024;
-var GALLERY_BATCH_COUNT = 50;
-var GALLERY_PART_BYTES = 3 * 1024 * 1024;
-var GALLERY_MEDIA_PATH = /^gallery\/media\/[a-f0-9-]{36}\/[0-9]{1,2}\.json$/;
-
 // editor/gallery.js
 var GALLERY_PATH = "public/gallery/photos.json";
 var GALLERY_DRAFT = "gallery/draft.json";
@@ -2473,7 +2473,7 @@ var GitHubGallery = class {
         this.onProgress(`Saving photo ${photoIndex + 1} of ${next.photos.length}\u2026`);
         const data = toBase64(new Uint8Array(await file.slice(offset, offset + GALLERY_PART_BYTES).arrayBuffer()));
         const envelope = await encrypt({ data }, this.backend.key, `${context}:${upload.id}:${index}`);
-        const item = await this.backend.stageGalleryBlob(`gallery/media/${upload.id}/${index}.json`, encode2(envelope));
+        const item = await this.backend.stageGalleryBlob(`gallery/media/${upload.id}/${index}.json`, JSON.stringify(envelope));
         staged.push(item);
         upload.parts.push({ path: item.path, sha: item.sha });
       }

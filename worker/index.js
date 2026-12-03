@@ -1,4 +1,5 @@
 import {GALLERY_PHOTO_BYTES,GALLERY_MEDIA_PATH,GALLERY_IMAGE_PATH} from '../editor/gallery-limits.js';
+import {galleryUploadStream} from './gallery-upload.js';
 const REPO='Infekted11/arts-angels-north-shore',BRANCH='main';
 const ORIGINS=new Set(['https://artsangelsns.org','https://infekted11.github.io']);
 const encoder=new TextEncoder();
@@ -105,29 +106,10 @@ export function createWorker(fetchGitHub=fetch){
         if(!privatePart&&!GALLERY_IMAGE_PATH.test(target))throw new Error('Invalid gallery upload path.');
         const limit=privatePart?8*1024*1024:Math.ceil(GALLERY_PHOTO_BYTES/3)*4;
         if(Number(request.headers.get('Content-Length'))>limit)return json({error:'Each photo must be 20 MB or smaller.'},413);
-        let response;
-        if(privatePart){
-          let length=0;
-          const limited=request.body.pipeThrough(new TransformStream({transform(chunk,controller){length+=chunk.byteLength;if(length>limit)throw new Error('Image part is too large.');controller.enqueue(chunk);}}));
-          const content=await new Response(limited).text();
-          if(content.length>limit)return json({error:'Image part is too large.'},413);
-          validateChanges([{path:target,content}],{[target]:null});
-          response=await github('/git/blobs',{content,encoding:'base64'});
-        }else{
-          let length=0;
-          const stream=request.body.pipeThrough(new TransformStream({
-            start(controller){controller.enqueue(encoder.encode('{"encoding":"base64","content":"'));},
-            transform(chunk,controller){
-              length+=chunk.byteLength;
-              if(length>limit||!/^[A-Za-z0-9+/=]*$/.test(new TextDecoder().decode(chunk)))throw new Error('Invalid or oversized image upload.');
-              controller.enqueue(chunk);
-            },
-            flush(controller){if(!length)throw new Error('Choose an image to upload.');controller.enqueue(encoder.encode('"}'));}
-          }));
-          const uploaded=await fetchGitHub(`https://api.github.com/repos/${REPO}/git/blobs`,{method:'POST',headers:{Authorization:`Bearer ${env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'Arts-Angels-Editor'},body:stream,duplex:'half'});
-          if(!uploaded.ok)throw new Error('GitHub could not upload this photo. Try again.');
-          response=await uploaded.json();
-        }
+        const stream=galleryUploadStream(request.body,{privatePart,legacy:privatePart&&!request.headers.get('Content-Type')?.startsWith('application/json'),limit});
+        const uploaded=await fetchGitHub(`https://api.github.com/repos/${REPO}/git/blobs`,{method:'POST',headers:{Authorization:`Bearer ${env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'Arts-Angels-Editor'},body:stream,duplex:'half'});
+        if(!uploaded.ok)throw new Error('GitHub could not upload this photo. Try again.');
+        const response=await uploaded.json();
         return json({path:target,sha:response.sha,receipt:await receiptFor(target,response.sha)});
       }
       const snapshot=async()=>{

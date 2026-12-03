@@ -97,7 +97,7 @@ export class GitHubGallery {
         this.onProgress(`Saving photo ${photoIndex+1} of ${next.photos.length}…`);
         const data=toBase64(new Uint8Array(await file.slice(offset,offset+GALLERY_PART_BYTES).arrayBuffer()));
         const envelope=await encrypt({data},this.backend.key,`${context}:${upload.id}:${index}`);
-        const item=await this.backend.stageGalleryBlob(`gallery/media/${upload.id}/${index}.json`,encode(envelope));
+        const item=await this.backend.stageGalleryBlob(`gallery/media/${upload.id}/${index}.json`,JSON.stringify(envelope));
         staged.push(item); upload.parts.push({path:item.path,sha:item.sha});
       }
     }

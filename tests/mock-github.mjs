@@ -15,7 +15,7 @@ export class MockGitHub {
     else if(path.startsWith('/git/commits/')&&method==='GET')data={tree:{sha:this.commits.get(path.split('/').pop())}};
     else if(path.startsWith('/git/trees/')&&method==='GET')data={truncated:false,tree:[...this.trees.get(path.split('/').pop())].map(([path,sha])=>({path,sha,type:'blob'}))};
     else if(path.startsWith('/git/blobs/')&&method==='GET')data={content:Buffer.from(this.blobs.get(path.split('/').pop())).toString('base64'),encoding:'base64'};
-    else if(path==='/git/blobs'&&method==='POST')data={sha:this.blob(Buffer.from(body.content,'base64'))};
+    else if(path==='/git/blobs'&&method==='POST')data={sha:this.blob(Buffer.from(body.content,body.encoding==='utf-8'?'utf8':'base64'))};
     else if(path==='/git/trees'&&method==='POST'){
       const files=new Map(this.trees.get(body.base_tree));for(const file of body.tree){if(file.sha)files.set(file.path,file.sha);else files.delete(file.path);}data={sha:this.tree(files)};
     }else if(path==='/git/commits'&&method==='POST')data={sha:this.commit(body.tree)};

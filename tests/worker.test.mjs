@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mockWorker} from './mock-worker.mjs';
 import {createSession,verifySession,validateChanges} from '../worker/index.js';
+import {galleryUploadStream} from '../worker/gallery-upload.js';
 const endpoint='https://editor.test';
 const post=(path,data,session,origin='http://localhost:4173')=>new Request(endpoint+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(session?{Authorization:`Bearer ${session}`}:{})},body:JSON.stringify(data)});
 test('server checks sign-in proof, origins, session signatures, expiry and sign-in rate limits',async()=>{
@@ -27,4 +28,24 @@ test('even a signed-in editor cannot alter code, workflows, plaintext drafts or 
   assert.throws(()=>validateChanges([{path,content:btoa('{"title":"Private plaintext"}')}],{[path]:null}),/encrypted/);
   assert.throws(()=>validateChanges([{path,content:null}],{}),/revision/);
   assert.equal((await worker.fetch(post('/git/refs/heads/main',{force:true},session),env)).status,404);
+});
+
+test('encrypted gallery uploads stream intact across arbitrary boundaries, including older editor requests',async()=>{
+  const envelope=JSON.stringify({version:1,iv:btoa('i'.repeat(12)),data:btoa('ciphertext'.repeat(30))});
+  const encoder=new TextEncoder();
+  for(const legacy of [false,true])for(const width of [1,2,3,7,64,1024]){
+    const bytes=encoder.encode(legacy?btoa(envelope):envelope);
+    const body=new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=width)c.enqueue(bytes.slice(i,i+width));c.close();}});
+    const output=JSON.parse(await new Response(galleryUploadStream(body,{privatePart:true,legacy,limit:10000})).text());
+    assert.equal(output.encoding,'utf-8');assert.equal(output.content,envelope);
+  }
+});
+
+test('streaming gallery validation rejects plaintext, malformed envelopes and oversized parts',async()=>{
+  const encoder=new TextEncoder();
+  for(const text of ['private plaintext',JSON.stringify({version:2,iv:btoa('i'.repeat(12)),data:btoa('ciphertext'.repeat(30))}),JSON.stringify({version:1,iv:btoa('i'.repeat(12)),data:'private plaintext'})]){
+    const body=new Blob([text]).stream();
+    await assert.rejects(new Response(galleryUploadStream(body,{privatePart:true,limit:10000})).text(),/Invalid/);
+  }
+  await assert.rejects(new Response(galleryUploadStream(new Blob([encoder.encode('abcde')]).stream(),{privatePart:false,limit:4})).text(),/too large/);
 });

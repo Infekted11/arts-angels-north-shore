@@ -1,5 +1,6 @@
 import {decrypt,encrypt,toBase64} from '../public/editor-crypto.js';
 import {EDITOR_API} from '../public/editor-api.js';
+import {GALLERY_MEDIA_PATH} from './gallery-limits.js';
 export const REPO='Infekted11/arts-angels-north-shore';
 const BRANCH='main',encoder=new TextEncoder(),decoder=new TextDecoder();
 const encode=value=>toBase64(encoder.encode(typeof value==='string'?value:JSON.stringify(value,null,2)+'\n'));
@@ -14,7 +15,7 @@ export class GitHubPosts {
   }
   async stageGalleryBlob(path, content) {
     this.requireConnection();
-    const response=await fetch(`${this.endpoint}/gallery/upload?path=${encodeURIComponent(path)}`,{method:'POST',headers:{'Content-Type':'text/plain',Authorization:`Bearer ${this.#session}`},body:content});
+    const response=await fetch(`${this.endpoint}/gallery/upload?path=${encodeURIComponent(path)}`,{method:'POST',headers:{'Content-Type':GALLERY_MEDIA_PATH.test(path)?'application/json':'text/plain',Authorization:`Bearer ${this.#session}`},body:content});
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'Photo upload failed. Your changes remain in the editor.');
     return data;
