@@ -6,6 +6,7 @@ import re
 import shutil
 from build_blog import build as build_blog
 from build_editor import build_editor
+from build_gallery import build_gallery
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--base-path', default='/arts-angels-north-shore')
@@ -28,6 +29,7 @@ for directory in output.iterdir():
         shutil.rmtree(directory)
 build_blog(output)
 build_editor(output)
+build_gallery(output)
 # Version the editor's module imports as well as its HTML entry point.
 # The encrypted workspace always loads fresh, so its scripts must stay in sync.
 login_script = output/'editor-login.js'

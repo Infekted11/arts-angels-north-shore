@@ -1,0 +1,35 @@
+.gallery-page {
+  box-sizing: border-box;
+  width: min(1100px, 100%);
+  margin: 0 auto !important;
+  padding: 70px 32px 88px;
+  font-family: var(--wp--preset--font-family--work-sans, 'Work Sans', sans-serif);
+}
+.gallery-heading { margin-bottom: 40px; }
+.gallery-heading h1 {
+  margin: 0 0 20px;
+  font-size: clamp(48px, 7vw, 84px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -.05em;
+}
+.gallery-heading p { margin: 0; text-align: left; color: #444; font-size: 18px; }
+.gallery-grid { columns: 3; column-gap: 20px; }
+.gallery-category + .gallery-category { margin-top: 44px; }
+.gallery-category h2 { margin: 0 0 24px; font-size: clamp(26px, 4vw, 36px); line-height: 1.2; letter-spacing: -.025em; }
+.gallery-grid .tiled-gallery__item { break-inside: avoid; margin: 0 0 20px; }
+.gallery-grid img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+.gallery-grid img:focus-visible { outline: 2px solid #111; outline-offset: 4px; }
+@media (max-width: 800px) { .gallery-grid { columns: 2; } }
+@media (max-width: 599px) {
+  .gallery-page { padding: 42px 24px 56px; }
+  .gallery-heading { margin-bottom: 30px; }
+  .gallery-heading p { font-size: 16px; }
+  .gallery-grid { columns: 1; }
+}

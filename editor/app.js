@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import {GitHubPosts} from './github.js';
+import {mountGalleryEditor} from './gallery.js';
 import {toBase64} from '../public/editor-crypto.js';
 import {attachmentLink,hydrateAttachments,serializeAttachments,normalizeLinkURL} from './content.js';
 export async function startEditor({key,base,session}){
@@ -27,6 +28,7 @@ const backend=new GitHubPosts({key,seed:await response.json(),clean});
 await backend.connect(session);
 const $=selector=>document.querySelector(selector);
 let current=null,revision=null,published=false,dirty=false,busy=false,savedRange=null;
+let gallery=null;
 const message=text=>{$('#message').textContent=text;};
 async function api(path,body){
   if(path==='posts')return {posts:backend.list()};
@@ -42,9 +44,10 @@ async function api(path,body){
   throw new Error('Unknown editor action.');
 }
 function edited(){dirty=true;$('#post-state').textContent='Unsaved changes';}
-function setBusy(value){busy=value;document.querySelectorAll('#post-form button,#back,#logout').forEach(b=>b.disabled=value);$('#unpublish').hidden=!published;$('#delete').hidden=!current;}
+function setBusy(value){busy=value;document.querySelectorAll('#post-form button,#back,#logout,#manage-gallery,#gallery-workspace button,#gallery-workspace input,#gallery-workspace select').forEach(b=>b.disabled=value||b.dataset.locked==='true');$('#unpublish').hidden=!published;$('#delete').hidden=!current;}
 async function task(callback){if(busy)return;setBusy(true);message('');try{await callback();}catch(error){message(error.message);}finally{setBusy(false);}}
 async function library(){
+  gallery?.hide();
   const {posts}=await api('posts');
   $('#grid').replaceChildren();
   const add=document.createElement('button');add.className='post-card new-post';add.innerHTML='<span class="plus" aria-hidden="true">+</span><span>New post</span>';add.addEventListener('click',()=>task(()=>openPost()));$('#grid').append(add);
@@ -103,7 +106,7 @@ $('#delete').addEventListener('click',()=>task(async()=>{
   if(!confirm('Delete this post and its draft permanently?'))return;
   await api('delete',{id:current});dirty=false;current=null;await library();message('Post deleted.');
 }));
-$('#logout').addEventListener('click',()=>task(async()=>{if(dirty)await save();location.reload();}));
+$('#logout').addEventListener('click',()=>task(async()=>{if(dirty)await save();await gallery.saveIfDirty();location.reload();}));
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
 document.addEventListener('selectionchange',()=>{
   const selection=getSelection();if(selection.rangeCount&&$('#contents').contains(selection.anchorNode))savedRange=selection.getRangeAt(0).cloneRange();
@@ -195,6 +198,7 @@ $('#file').addEventListener('change',()=>task(async()=>{
   $('#attachments').append(element);hydrateAttachments($('#attachments'));updateAttachmentList();edited();$('#file').value='';
 }));
 
+gallery=mountGalleryEditor({backend,base,task,message,onBack:library});
 await library();
 
 }

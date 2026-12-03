@@ -19,6 +19,7 @@ export async function verifySession(token,secret,now=Date.now()){
 }
 function allowedPath(path,content){
   if(typeof path!=='string')return false;
+  if(path==='gallery/draft.json'||path==='public/gallery/photos.json')return true;
   if(/^drafts\/[a-zA-Z0-9_-]{1,160}\.json$/.test(path))return true;
   if(/^posts\/[a-zA-Z0-9_-]{1,160}\.json$/.test(path))return true;
   if(/^posts\/[a-zA-Z0-9_-]{1,160}\.md$/.test(path))return content===null;
@@ -28,15 +29,29 @@ export function validateChanges(changes,expected){
   if(!Array.isArray(changes)||!changes.length||changes.length>30||!expected||typeof expected!=='object'||Array.isArray(expected))throw new Error('Invalid changes.');
   const seen=new Set();
   for(const change of changes){
-    if(!change||!allowedPath(change.path,change.content)||seen.has(change.path))throw new Error('Only blog posts, encrypted drafts and post attachments can be changed.');
+    if(!change||!allowedPath(change.path,change.content)||seen.has(change.path))throw new Error('Only blog posts, gallery photos, encrypted drafts and attachments can be changed.');
     seen.add(change.path);
     if(!Object.hasOwn(expected,change.path))throw new Error('A revision is required for every changed file.');
-    if(change.content===null)continue;
+    if(change.content===null){if(change.path==='gallery/draft.json'||change.path==='public/gallery/photos.json')throw new Error('Save an empty gallery instead of deleting its catalog.');continue;}
     if(typeof change.content!=='string'||change.content.length>17000000||!/^[A-Za-z0-9+/]*={0,2}$/.test(change.content))throw new Error('Invalid file contents.');
     if(change.path.endsWith('.json')){
       let value;try{value=JSON.parse(new TextDecoder().decode(unbase64(change.content)));}catch{throw new Error('Invalid JSON file.');}
-      if(change.path.startsWith('drafts/')){
+      if(change.path.startsWith('drafts/')||change.path==='gallery/draft.json'){
         if(value.version!==1||typeof value.iv!=='string'||unbase64(value.iv).length!==12||typeof value.data!=='string'||value.data.length<24||!/^[A-Za-z0-9+/]+={0,2}$/.test(value.data))throw new Error('Drafts must be encrypted.');
+      }else if(change.path==='public/gallery/photos.json'){
+        if(value?.version!==1||!Array.isArray(value.photos)||value.photos.length>200)throw new Error('Invalid gallery.');
+        const categories=value.categories??[],categoryIds=new Set(),categoryNames=new Set();
+        if(!Array.isArray(categories)||categories.length>100)throw new Error('Invalid gallery categories.');
+        for(const category of categories){
+          if(!category||typeof category.id!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(category.id)||categoryIds.has(category.id)||typeof category.name!=='string'||!category.name.trim()||category.name.length>80||categoryNames.has(category.name.trim().toLowerCase()))throw new Error('Invalid gallery category.');
+          categoryIds.add(category.id);categoryNames.add(category.name.trim().toLowerCase());
+        }
+        const ids=new Set();
+        for(const photo of value.photos){
+          if(!photo||typeof photo.id!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(photo.id)||ids.has(photo.id)||typeof photo.alt!=='string'||!photo.alt.trim()||photo.alt.length>500||typeof photo.src!=='string'||!/^\/(?:assets\/[A-Za-z0-9_-]+|uploads\/gallery\/[a-f0-9-]{36})\.(?:png|jpe?g|gif|webp)$/.test(photo.src))throw new Error('Invalid gallery photo.');
+          ids.add(photo.id);
+          if(photo.categoryId!==undefined&&!categoryIds.has(photo.categoryId))throw new Error('Move photos out of a category before deleting it.');
+        }
       }else{
         const id=change.path.slice(6,-5);
         if(value.id!==id)throw new Error('Post identity does not match its filename.');
@@ -93,7 +108,7 @@ export function createWorker(fetchGitHub=fetch){
         }
         if(!tree.length)return json({files:[]});
         const nextTree=await github('/git/trees',{base_tree:current.treeSha,tree});
-        const commit=await github('/git/commits',{message:['Save encrypted blog draft','Publish blog post','Unpublish blog post','Delete blog post'].includes(message)?message:'Update blog post',tree:nextTree.sha,parents:[current.head]});
+        const commit=await github('/git/commits',{message:['Save encrypted blog draft','Publish blog post','Unpublish blog post','Delete blog post','Save encrypted gallery draft','Publish gallery'].includes(message)?message:'Update blog post',tree:nextTree.sha,parents:[current.head]});
         await github(`/git/refs/heads/${BRANCH}`,{sha:commit.sha,force:false},'PATCH');
         return json({commit:commit.sha,files:tree.map(item=>[item.path,item.sha])});
       }
