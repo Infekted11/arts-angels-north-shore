@@ -28,6 +28,14 @@ for directory in output.iterdir():
         shutil.rmtree(directory)
 build_blog(output)
 build_editor(output)
+# Version the editor's module imports as well as its HTML entry point.
+# The encrypted workspace always loads fresh, so its scripts must stay in sync.
+login_script = output/'editor-login.js'
+login = login_script.read_text()
+for name in ['editor-crypto.js', 'editor-api.js', 'editor-app.js']:
+    digest = hashlib.sha256((output/name).read_bytes()).hexdigest()[:12]
+    login = login.replace('./'+name+"'", './'+name+'?v='+digest+"'")
+login_script.write_text(login)
 for path in output.rglob('*'):
     if path.suffix not in {'.html', '.css'}:
         continue
@@ -35,7 +43,7 @@ for path in output.rglob('*'):
     # Version mutable root-level assets so browser/CDN caches cannot mix releases.
     if path.suffix == '.html':
         def version_asset(match):
-            asset = source / match[2].lstrip('/')
+            asset = output / match[2].lstrip('/')
             if not asset.is_file():
                 return match[0]
             digest = hashlib.sha256(asset.read_bytes()).hexdigest()[:12]
