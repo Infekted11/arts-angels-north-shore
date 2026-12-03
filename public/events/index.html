@@ -289,9 +289,10 @@ img#wpstats{display:none}
 <div class="wp-block-group is-nowrap is-layout-flex wp-container-core-group-is-layout-763ded3c wp-block-group-is-layout-flex">
 <h1 class="wp-block-heading" style="font-size:10rem">→</h1>
 <div class="wp-block-group is-content-justification-left is-layout-constrained wp-container-core-group-is-layout-1b48dd87 wp-block-group-is-layout-constrained">
-<p class="wp-block-paragraph"><strong>Upcoming Meeting</strong><strong><br/></strong>Tuesday, September 29</p>
-<p class="wp-block-paragraph">7:00pm</p>
-<a class="arrow-link" href="/events/">Link Coming Soon</a>
+<p class="wp-block-paragraph"><strong>Upcoming Meeting</strong><br/><span id="meeting-date" role="status">Loading upcoming meeting…</span></p>
+<p class="wp-block-paragraph" id="meeting-time" hidden></p>
+<p class="wp-block-paragraph" id="meeting-location" hidden></p>
+<a class="arrow-link" id="meeting-link" href="/calendar/">View Calendar</a>
 </div>
 </div>
 <h5 class="wp-block-heading has-small-font-size">→ <strong>No experience required. No formal commitment expected. Just come meet us and see what’s happening.</strong></h5>
@@ -485,5 +486,5 @@ img#wpstats{display:none}
 <!-- wpcom_wp_footer -->
 
 
-<script defer="True" src="/site.js"></script></body>
+<script defer="True" src="/site.js"></script><script defer src="/meetings.js"></script></body>
 </html>
