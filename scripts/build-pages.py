@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 from build_blog import build as build_blog
+from build_editor import build_editor
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--base-path', default='/arts-angels-north-shore')
@@ -13,8 +14,20 @@ args = parser.parse_args()
 base = '/' + args.base_path.strip('/') if args.base_path.strip('/') else ''
 source = Path(__file__).resolve().parents[1] / 'public'
 output = Path(args.output)
-shutil.copytree(source, output, dirs_exist_ok=True)
+# Start clean so deleted files cannot survive a repeated deployment build.
+if not (output.name == '_site' or output.name.startswith(('site-', 'test-'))):
+    raise ValueError('Use an output folder named _site, site-* or test-*')
+if output.resolve() == source.resolve() or output.resolve() in source.resolve().parents:
+    raise ValueError('Output must not replace the source directory')
+if output.exists():
+    shutil.rmtree(output)
+shutil.copytree(source, output)
+# Old article snapshots are rebuilt only from current posts.
+for directory in output.iterdir():
+    if directory.is_dir() and re.fullmatch(r'[0-9]{4}', directory.name):
+        shutil.rmtree(directory)
 build_blog(output)
+build_editor(output)
 for path in output.rglob('*'):
     if path.suffix not in {'.html', '.css'}:
         continue

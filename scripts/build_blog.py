@@ -1,5 +1,6 @@
 """Render posts/*.md into article pages and listings. [[path|alt]] embeds images."""
 import argparse
+import json
 from datetime import date, datetime
 from html import escape
 from pathlib import Path
@@ -54,6 +55,26 @@ class WikiImages(Extension):
     def extendMarkdown(self, md):
         md.inlinePatterns.register(WikiImageProcessor(self.posts_dir, self.public_dir), 'wiki-images', 175)
 
+def sanitize_post_html(body):
+    allowed = {'p','div','br','b','strong','i','em','u','h2','h3','h4','ul','ol','li','blockquote','a','img','hr','pre','code','table','thead','tbody','tr','th','td','iframe'}
+    soup = BeautifulSoup(body, 'html.parser')
+    for tag in list(soup.find_all(['script','style','object','embed','svg','math','form','input','button','textarea'])):
+        tag.decompose()
+    for tag in list(soup.find_all(True)):
+        if tag.name not in allowed:
+            tag.unwrap()
+            continue
+        attrs = {'a':{'href','title'},'img':{'src','alt','loading'},'iframe':{'src','title','loading','class'}}.get(tag.name, set())
+        for attr in list(tag.attrs):
+            if attr not in attrs:
+                del tag[attr]
+        for attr in ['src','href']:
+            if attr in tag.attrs and not re.match(r'^(?:/(?!/)|https?://|mailto:|#)', tag[attr], re.I):
+                del tag[attr]
+        if tag.name == 'iframe' and not re.fullmatch(r'/(?:assets|uploads)/[^?#]+\.pdf', tag.get('src', ''), re.I):
+            tag.decompose()
+    return str(soup)
+
 def load_posts(posts_dir, public_dir):
     posts = []
     seen = set()
@@ -71,7 +92,7 @@ def load_posts(posts_dir, public_dir):
         published = date.fromisoformat(str(meta['date']))
         slug = re.sub(r'^\d{4}-\d{2}-\d{2}-', '', source.stem)
         route = str(meta.get('permalink', f'/{published:%Y/%m/%d}/{slug}/'))
-        if not re.fullmatch(r'/(?:[a-zA-Z0-9_-]+/)+', route) or route in seen or route in {'/blog/', '/posts/', '/calendar/'}:
+        if not re.fullmatch(r'/(?:[a-zA-Z0-9_-]+/)+', route) or route in seen or route in {'/blog/', '/posts/', '/calendar/', '/editor/'}:
             raise ValueError(f'{source.name}: invalid or duplicate permalink {route}')
         seen.add(route)
         body = markdown.markdown(match[2], extensions=['extra', 'sane_lists', WikiImages(posts_dir, public_dir)])
@@ -89,7 +110,33 @@ def load_posts(posts_dir, public_dir):
                 frame = soup.new_tag('iframe', src=href, title=f'{meta["title"]} — PDF preview', loading='lazy', attrs={'class':'post-document'})
                 paragraph.insert_after(frame)
         posts.append({**meta, 'date':published.isoformat(), 'display_date':published.strftime('%B ') + str(published.day) + published.strftime(', %Y'),
-                      'url':route, 'body':str(soup), 'source':source.name})
+                      'url':route, 'body':str(soup), 'source':source.name, 'id':source.stem, 'updatedAt':published.isoformat()+'T00:00:00.000Z'})
+    by_id = {post['id']:post for post in posts}
+    for source in sorted(posts_dir.glob('*.json')):
+        post = json.loads(source.read_text())
+        if post.get('id') != source.stem:
+            raise ValueError(f'{source.name}: invalid post identity')
+        if post.get('unpublished') or post.get('deleted'):
+            by_id.pop(source.stem, None)
+            continue
+        if not isinstance(post.get('body'), str):
+            raise ValueError(f'{source.name}: missing body')
+        for field in ['title', 'date', 'url', 'updatedAt']:
+            if not isinstance(post.get(field), str) or not post[field].strip():
+                raise ValueError(f'{source.name}: missing {field}')
+        published = date.fromisoformat(post['date'])
+        if not re.fullmatch(r'/(?:[a-zA-Z0-9_-]+/)+', post['url']) or not re.match(r'/[0-9]{4}/', post['url']):
+            raise ValueError(f'{source.name}: invalid post route')
+        post['body'] = sanitize_post_html(post['body'])
+        post['author'] = str(post.get('author', 'Arts Angels'))
+        post['excerpt'] = str(post.get('excerpt', ''))
+        post['source'] = str(post.get('source', source.name))
+        post['display_date'] = published.strftime('%B ') + str(published.day) + published.strftime(', %Y')
+        by_id[source.stem] = post
+    posts = list(by_id.values())
+    routes = [post['url'] for post in posts]
+    if len(set(routes)) != len(routes):
+        raise ValueError('duplicate permalink')
     return sorted(posts, key=lambda p:(p['date'],p['url']), reverse=True)
 
 def listing(posts):
@@ -158,7 +205,7 @@ def build(output, posts_dir=None, public_dir=None):
         homepage.write_text(str(soup))
     # Relative [[images/...]] references live next to their Markdown sources.
     for source in posts_dir.rglob('*'):
-        if source.is_file() and source.suffix.lower() in IMAGE_TYPES:
+        if source.is_file() and source.suffix.lower() in IMAGE_TYPES and 'drafts' not in source.relative_to(posts_dir).parts:
             target = output/'posts'/source.relative_to(posts_dir)
             target.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(source,target)

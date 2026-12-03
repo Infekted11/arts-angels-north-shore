@@ -30,6 +30,12 @@ jobs:
           cache-dependency-path: |
             scripts/calendar-requirements.txt
             scripts/blog-requirements.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Build editor assets
+        run: npm ci && npm run build:editor
       - name: Install build dependencies
         run: pip install -r scripts/calendar-requirements.txt -r scripts/blog-requirements.txt
       - name: Check content builds
@@ -38,6 +44,8 @@ jobs:
         run: python scripts/sync-calendar.py
       - name: Prepare site paths
         run: python3 scripts/build-pages.py --base-path '${{ steps.pages.outputs.base_path }}'
+      - name: Check encrypted editor
+        run: npm test
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

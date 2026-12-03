@@ -1,4 +1,5 @@
 import sys
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -45,5 +46,26 @@ class BlogBuildTests(unittest.TestCase):
         soup=BeautifulSoup(load_posts(self.posts,self.public)[0]['body'],'html.parser')
         self.assertEqual(soup.iframe['title'],'Concert — PDF preview')
         self.assertEqual(soup.a['href'],'/assets/slides.pdf')
+
+class EditorPostTests(unittest.TestCase):
+    setUp = BlogBuildTests.setUp
+    write_post = BlogBuildTests.write_post
+    def test_json_override_and_unpublish_do_not_leak_into_listing(self):
+        self.write_post('Original published contents')
+        original = load_posts(self.posts,self.public)[0]
+        edited = {**original, 'title':'Edited title', 'body':'<p>Edited body</p><script>alert(1)</script><img src="javascript:alert(1)" onerror="bad()">', 'updatedAt':'2026-12-02T12:00:00Z'}
+        source = self.posts/(original['id']+'.json')
+        source.write_text(json.dumps(edited))
+        result = load_posts(self.posts,self.public)
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]['title'],'Edited title')
+        self.assertNotIn('script',result[0]['body'])
+        self.assertNotIn('javascript:',result[0]['body'])
+        self.assertNotIn('onerror',result[0]['body'])
+        source.write_text(json.dumps({'id':original['id'],'unpublished':True}))
+        self.assertEqual(load_posts(self.posts,self.public),[])
+        (self.posts/'drafts').mkdir()
+        (self.posts/'drafts'/'private.json').write_text('{"title":"PRIVATE"}')
+        self.assertEqual(load_posts(self.posts,self.public),[])
 
 if __name__ == '__main__':unittest.main()
