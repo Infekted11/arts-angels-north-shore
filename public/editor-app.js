@@ -2516,6 +2516,26 @@ async function startEditor({ key, base, session }) {
     $("#library").hidden = false;
     $("#workspace").hidden = true;
   }
+  function updateAttachmentList() {
+    $("#attachments").hidden = !$("#attachments").children.length;
+  }
+  function renderBody(body) {
+    $("#contents").innerHTML = displayBody(body);
+    hydrateAttachments($("#contents"));
+    $("#attachments").replaceChildren(...$("#contents").querySelectorAll(".editor-attachment"));
+    for (const paragraph of $("#contents").querySelectorAll("p")) if (!paragraph.textContent.trim() && !paragraph.querySelector("img,iframe,hr")) paragraph.remove();
+    updateAttachmentList();
+  }
+  function postBody() {
+    const holder = document.createElement("div");
+    holder.innerHTML = $("#contents").innerHTML;
+    for (const attachment of $("#attachments").children) {
+      const paragraph = document.createElement("p");
+      paragraph.append(attachment.cloneNode(true));
+      holder.append(paragraph);
+    }
+    return holder.innerHTML;
+  }
   async function openPost(id) {
     let post = { title: "", body: "" };
     current = null;
@@ -2529,8 +2549,7 @@ async function startEditor({ key, base, session }) {
       current = post.id;
     }
     $("#title").value = post.title;
-    $("#contents").innerHTML = displayBody(post.body);
-    hydrateAttachments($("#contents"));
+    renderBody(post.body);
     dirty = false;
     savedRange = null;
     $("#post-state").textContent = published ? "Published version stays live" : "Unpublished draft";
@@ -2542,7 +2561,7 @@ async function startEditor({ key, base, session }) {
   }
   async function save() {
     if (!$("#title").reportValidity()) throw new Error("Enter a post title.");
-    const data = await api("save", { id: current, revision, title: $("#title").value, body: $("#contents").innerHTML });
+    const data = await api("save", { id: current, revision, title: $("#title").value, body: postBody() });
     current = data.draft.id;
     revision = data.revision;
     dirty = false;
@@ -2568,8 +2587,7 @@ async function startEditor({ key, base, session }) {
     const result = await api("publish", { id: current, revision });
     revision = result.revision;
     published = true;
-    $("#contents").innerHTML = displayBody(backend.open(current).post.body);
-    hydrateAttachments($("#contents"));
+    renderBody(backend.open(current).post.body);
     $("#post-state").textContent = "Publication queued";
     message("Published to GitHub. The live site will update when deployment finishes.");
   }));
@@ -2695,57 +2713,54 @@ async function startEditor({ key, base, session }) {
     $("#link-dialog").close();
     restoreLinkRange();
     if (activeLink && $("#contents").contains(activeLink)) {
+      activeLink.setAttribute("href", url);
+      if (activeLink.textContent !== text2) activeLink.textContent = text2;
       const range = document.createRange();
-      range.selectNode(activeLink);
+      range.selectNodeContents(activeLink);
+      range.collapse(false);
       const selection = getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
+    } else {
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      if (selectedText && text2 === selectedText) anchor.append(...fragment.childNodes);
+      else anchor.textContent = text2;
+      document.execCommand("insertHTML", false, anchor.outerHTML);
     }
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    if (selectedText && text2 === selectedText) anchor.append(...fragment.childNodes);
-    else anchor.textContent = text2;
-    document.execCommand("insertHTML", false, anchor.outerHTML);
     linkRange = null;
     activeLink = null;
     edited();
   });
   $("#remove-link").addEventListener("click", () => {
     if (!activeLink) return;
-    const contents = activeLink.innerHTML;
+    const anchor = activeLink;
     $("#link-dialog").close();
     restoreLinkRange();
     const range = document.createRange();
-    range.selectNode(activeLink);
+    range.selectNodeContents(anchor);
     const selection = getSelection();
     selection.removeAllRanges();
     selection.addRange(range);
-    document.execCommand("insertHTML", false, contents);
+    document.execCommand("unlink");
+    if (anchor.isConnected) anchor.replaceWith(...anchor.childNodes);
     linkRange = null;
     activeLink = null;
     edited();
   });
-  $("#contents").addEventListener("click", (event) => {
+  $("#attachments").addEventListener("click", (event) => {
     const remove = event.target.closest(".remove-attachment");
-    if (remove) {
-      event.preventDefault();
-      if (busy) return;
-      const wrapper = remove.closest(".editor-attachment"), name = wrapper.querySelector(".attachment-name").textContent;
-      $("#contents").focus();
-      const range = document.createRange();
-      range.selectNode(wrapper);
-      const selection = getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      document.execCommand("delete");
-      savedRange = null;
-      edited();
-      message(`Removed ${name} from this draft.`);
-      $("#contents").focus();
-      return;
-    }
+    if (!remove || busy) return;
+    event.preventDefault();
+    const wrapper = remove.closest(".editor-attachment"), name = wrapper.querySelector(".attachment-name").textContent;
+    wrapper.remove();
+    updateAttachmentList();
+    edited();
+    message(`Removed ${name} from this draft.`);
+  });
+  $("#contents").addEventListener("click", (event) => {
     const anchor = event.target.closest("a");
-    if (anchor && !anchor.closest(".editor-attachment")) {
+    if (anchor) {
       event.preventDefault();
       openLinkDialog(anchor);
     }
@@ -2758,10 +2773,10 @@ async function startEditor({ key, base, session }) {
     const form = new FormData();
     form.append("file", file);
     const attachment = await api("upload", form);
-    restoreSelection();
     const element = attachmentLink(document, attachment.url, attachment.name);
-    document.execCommand("insertHTML", false, element.outerHTML + "<br>");
-    hydrateAttachments($("#contents"));
+    $("#attachments").append(element);
+    hydrateAttachments($("#attachments"));
+    updateAttachmentList();
     edited();
     $("#file").value = "";
   }));

@@ -58,17 +58,29 @@ async function library(){
   $('#count').textContent=`${posts.length} post${posts.length===1?'':'s'}`;
   $('#library').hidden=false;$('#workspace').hidden=true;
 }
+function updateAttachmentList(){ $('#attachments').hidden=!$('#attachments').children.length; }
+function renderBody(body){
+  $('#contents').innerHTML=displayBody(body);hydrateAttachments($('#contents'));
+  $('#attachments').replaceChildren(...$('#contents').querySelectorAll('.editor-attachment'));
+  for(const paragraph of $('#contents').querySelectorAll('p'))if(!paragraph.textContent.trim()&&!paragraph.querySelector('img,iframe,hr'))paragraph.remove();
+  updateAttachmentList();
+}
+function postBody(){
+  const holder=document.createElement('div');holder.innerHTML=$('#contents').innerHTML;
+  for(const attachment of $('#attachments').children){const paragraph=document.createElement('p');paragraph.append(attachment.cloneNode(true));holder.append(paragraph);}
+  return holder.innerHTML;
+}
 async function openPost(id){
   let post={title:'',body:''};
   current=null;revision=null;published=false;
   if(id){const data=await api(`post/${id}`);post=data.post;revision=data.revision;published=data.published;current=post.id;}
-  $('#title').value=post.title;$('#contents').innerHTML=displayBody(post.body);hydrateAttachments($('#contents'));dirty=false;savedRange=null;
+  $('#title').value=post.title;renderBody(post.body);dirty=false;savedRange=null;
   $('#post-state').textContent=published?'Published version stays live':'Unpublished draft';
   $('#library').hidden=true;$('#workspace').hidden=false;setBusy(busy);message('');$('#title').focus();
 }
 async function save(){
   if(!$('#title').reportValidity())throw new Error('Enter a post title.');
-  const data=await api('save',{id:current,revision,title:$('#title').value,body:$('#contents').innerHTML});
+  const data=await api('save',{id:current,revision,title:$('#title').value,body:postBody()});
   current=data.draft.id;revision=data.revision;dirty=false;
   $('#post-state').textContent='Saved in drafts';message('Draft saved.');
 }
@@ -78,7 +90,7 @@ $('#back').addEventListener('click',()=>task(async()=>{if(dirty){await save();}a
 $('#publish').addEventListener('click',()=>task(async()=>{
   if(!confirm(published?'Publish these changes to the live post?':'Publish this post?'))return;
   if(dirty||!revision)await save();
-  const result=await api('publish',{id:current,revision});revision=result.revision;published=true;$('#contents').innerHTML=displayBody(backend.open(current).post.body);hydrateAttachments($('#contents'));$('#post-state').textContent='Publication queued';message('Published to GitHub. The live site will update when deployment finishes.');
+  const result=await api('publish',{id:current,revision});revision=result.revision;published=true;renderBody(backend.open(current).post.body);$('#post-state').textContent='Publication queued';message('Published to GitHub. The live site will update when deployment finishes.');
 }));
 $('#unpublish').addEventListener('click',()=>task(async()=>{
   if(!confirm('Unpublish this post? A private draft will remain.'))return;
@@ -148,29 +160,29 @@ $('#link-form').addEventListener('submit',event=>{
   for(const nested of fragment.querySelectorAll('a'))nested.replaceWith(...nested.childNodes);
   $('#link-dialog').close();restoreLinkRange();
   if(activeLink&&$('#contents').contains(activeLink)){
-    // Select the whole anchor so replacing a link never leaves nested anchors.
-    const range=document.createRange();range.selectNode(activeLink);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+    activeLink.setAttribute('href',url);if(activeLink.textContent!==text)activeLink.textContent=text;
+    const range=document.createRange();range.selectNodeContents(activeLink);range.collapse(false);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+  }else{
+    const anchor=document.createElement('a');anchor.href=url;if(selectedText&&text===selectedText)anchor.append(...fragment.childNodes);else anchor.textContent=text;
+    document.execCommand('insertHTML',false,anchor.outerHTML);
   }
-  const anchor=document.createElement('a');anchor.href=url;if(selectedText&&text===selectedText)anchor.append(...fragment.childNodes);else anchor.textContent=text;
-  document.execCommand('insertHTML',false,anchor.outerHTML);linkRange=null;activeLink=null;edited();
+  linkRange=null;activeLink=null;edited();
 });
 $('#remove-link').addEventListener('click',()=>{
   if(!activeLink)return;
-  const contents=activeLink.innerHTML;$('#link-dialog').close();restoreLinkRange();
-  const range=document.createRange();range.selectNode(activeLink);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
-  document.execCommand('insertHTML',false,contents);
+  const anchor=activeLink;$('#link-dialog').close();restoreLinkRange();
+  const range=document.createRange();range.selectNodeContents(anchor);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+  document.execCommand('unlink');
+  if(anchor.isConnected)anchor.replaceWith(...anchor.childNodes);
   linkRange=null;activeLink=null;edited();
 });
+$('#attachments').addEventListener('click',event=>{
+  const remove=event.target.closest('.remove-attachment');if(!remove||busy)return;
+  event.preventDefault();const wrapper=remove.closest('.editor-attachment'),name=wrapper.querySelector('.attachment-name').textContent;
+  wrapper.remove();updateAttachmentList();edited();message(`Removed ${name} from this draft.`);
+});
 $('#contents').addEventListener('click',event=>{
-  const remove=event.target.closest('.remove-attachment');
-  if(remove){
-    event.preventDefault();if(busy)return;
-    const wrapper=remove.closest('.editor-attachment'),name=wrapper.querySelector('.attachment-name').textContent;
-    $('#contents').focus();const range=document.createRange();range.selectNode(wrapper);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
-    document.execCommand('delete');savedRange=null;edited();message(`Removed ${name} from this draft.`);$('#contents').focus();return;
-  }
-  const anchor=event.target.closest('a');
-  if(anchor&&!anchor.closest('.editor-attachment')){event.preventDefault();openLinkDialog(anchor);}
+  const anchor=event.target.closest('a');if(anchor){event.preventDefault();openLinkDialog(anchor);}
 });
 
 $('#insert-file').addEventListener('mousedown',event=>event.preventDefault());
@@ -178,9 +190,9 @@ $('#insert-file').addEventListener('click',()=>$('#file').click());
 $('#file').addEventListener('change',()=>task(async()=>{
   const file=$('#file').files[0];if(!file)return;
   const form=new FormData();form.append('file',file);
-  const attachment=await api('upload',form);restoreSelection();
+  const attachment=await api('upload',form);
   const element=attachmentLink(document,attachment.url,attachment.name);
-  document.execCommand('insertHTML',false,element.outerHTML+'<br>');hydrateAttachments($('#contents'));edited();$('#file').value='';
+  $('#attachments').append(element);hydrateAttachments($('#attachments'));updateAttachmentList();edited();$('#file').value='';
 }));
 
 await library();
