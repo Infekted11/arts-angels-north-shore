@@ -49,3 +49,17 @@ test('streaming gallery validation rejects plaintext, malformed envelopes and ov
   }
   await assert.rejects(new Response(galleryUploadStream(new Blob([encoder.encode('abcde')]).stream(),{privatePart:false,limit:4})).text(),/too large/);
 });
+
+test('prepared uploads pass through unchanged with tiny network chunks',async()=>{
+  for(const privatePart of [false,true]){
+    const content=privatePart?JSON.stringify({version:1,iv:btoa('i'.repeat(12)),data:btoa('ciphertext'.repeat(30))}):btoa('image bytes'.repeat(20));
+    const wire=JSON.stringify({encoding:privatePart?'utf-8':'base64',content});
+    const bytes=new TextEncoder().encode(wire);
+    for(const width of [1,7,65536]){
+      const body=new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=width)c.enqueue(bytes.slice(i,i+width));c.close();}});
+      assert.equal(await new Response(galleryUploadStream(body,{privatePart,prepared:true,limit:10000})).text(),wire);
+    }
+  }
+  const wire=JSON.stringify({encoding:'utf-8',content:'Private plaintext'.repeat(30)});
+  await assert.rejects(new Response(galleryUploadStream(new Blob([wire]).stream(),{privatePart:true,prepared:true,limit:10000})).text(),/Invalid/);
+});

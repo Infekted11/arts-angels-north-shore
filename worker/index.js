@@ -104,9 +104,10 @@ export function createWorker(fetchGitHub=fetch){
         const target=new URL(request.url).searchParams.get('path')||'';
         const privatePart=GALLERY_MEDIA_PATH.test(target);
         if(!privatePart&&!GALLERY_IMAGE_PATH.test(target))throw new Error('Invalid gallery upload path.');
-        const limit=privatePart?8*1024*1024:Math.ceil(GALLERY_PHOTO_BYTES/3)*4;
+        const prepared=request.headers.get('Content-Type')==='application/vnd.aans.github-blob+json';
+        const limit=(privatePart?8*1024*1024:Math.ceil(GALLERY_PHOTO_BYTES/3)*4)+128;
         if(Number(request.headers.get('Content-Length'))>limit)return json({error:'Each photo must be 20 MB or smaller.'},413);
-        const stream=galleryUploadStream(request.body,{privatePart,legacy:privatePart&&!request.headers.get('Content-Type')?.startsWith('application/json'),limit});
+        const stream=galleryUploadStream(request.body,{privatePart,prepared,legacy:privatePart&&!request.headers.get('Content-Type')?.startsWith('application/json'),limit});
         const uploaded=await fetchGitHub(`https://api.github.com/repos/${REPO}/git/blobs`,{method:'POST',headers:{Authorization:`Bearer ${env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'Arts-Angels-Editor'},body:stream,duplex:'half'});
         if(!uploaded.ok)throw new Error('GitHub could not upload this photo. Try again.');
         const response=await uploaded.json();
@@ -118,7 +119,11 @@ export function createWorker(fetchGitHub=fetch){
         return {head:ref.object.sha,treeSha:commit.tree.sha,files:tree.tree.filter(f=>f.type==='blob').map(f=>[f.path,f.sha])};
       };
       if(path==='/snapshot'&&request.method==='GET')return json(await snapshot());
-      if(/^\/blob\/[a-f0-9]{40}$/.test(path)&&request.method==='GET')return json(await github(`/git/blobs/${path.slice(6)}`));
+      if(/^\/blob\/[a-f0-9]{40}$/.test(path)&&request.method==='GET'){
+        const response=await fetchGitHub(`https://api.github.com/repos/${REPO}/git/blobs/${path.slice(6)}`,{headers:{Authorization:`Bearer ${env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Arts-Angels-Editor'}});
+        if(!response.ok)return json({error:'Unable to load this saved image or draft.'},502);
+        return new Response(response.body,{status:200,headers});
+      }
       if(path==='/commit'&&request.method==='POST'){
         if(Number(request.headers.get('Content-Length'))>18000000)return json({error:'Post is too large.'},413);
         const raw=await request.text();if(raw.length>18000000)return json({error:'Post is too large.'},413);

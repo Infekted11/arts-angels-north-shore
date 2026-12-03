@@ -1,6 +1,26 @@
 // Validate and forward encrypted photo parts without buffering a whole image.
-export function galleryUploadStream(body, {privatePart, legacy = false, limit}) {
+export function galleryUploadStream(body, {privatePart, legacy = false, prepared = false, limit}) {
   const encoder = new TextEncoder(), decoder = new TextDecoder();
+  if (prepared) {
+    let size=0, prefix='', checked=false;
+    const pending=[];
+    return body.pipeThrough(new TransformStream({transform(chunk,controller){
+      size+=chunk.byteLength;if(size>limit)throw new Error('Image upload is too large.');
+      if(!checked){
+        pending.push(chunk);
+        prefix+=decoder.decode(chunk.subarray(0,Math.max(0,256-prefix.length)));
+        if(prefix.length<(privatePart?128:35))return;
+        const valid=privatePart
+          ? /^\{"encoding":"utf-8","content":"\{\\"version\\":1,\\"iv\\":\\"[A-Za-z0-9+/]{16}\\",\\"data\\":\\"[A-Za-z0-9+/=]{24}/.test(prefix)
+          : /^\{"encoding":"base64","content":"[A-Za-z0-9+/=]+/.test(prefix);
+        if(!valid)throw new Error('Invalid gallery image data.');
+        checked=true;
+        for(const part of pending)controller.enqueue(part);
+        pending.length=0;return;
+      }
+      controller.enqueue(chunk);
+    },flush(){if(!checked)throw new Error('Invalid gallery image data.');}}));
+  }
   let length = 0, carry = '', header = '', started = false, tail = '', cipherLength = 0;
   const invalid = () => { throw new Error('Invalid gallery image data.'); };
   const writePrivate = (text, controller) => {
