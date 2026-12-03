@@ -16,3 +16,11 @@ export async function decrypt(envelope,key,context){
   const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromBase64(envelope.iv),additionalData:encoder.encode(context)},key,fromBase64(envelope.data));
   return JSON.parse(decoder.decode(data));
 }
+// A separate salt keeps the server sign-in proof independent of draft encryption.
+export async function passwordProof(password,kdf){
+  if(kdf.name!=='PBKDF2'||kdf.iterations!==600000)throw new Error('Unsupported editor encryption.');
+  const material=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveBits']);
+  const salt=new Uint8Array([...fromBase64(kdf.salt),...encoder.encode(':aans:password-login:v1')]);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:kdf.iterations},material,256);
+  return Array.from(new Uint8Array(bits),x=>x.toString(16).padStart(2,'0')).join('');
+}

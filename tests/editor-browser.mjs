@@ -1,25 +1,26 @@
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {readFileSync,mkdirSync} from 'node:fs';
-import {MockGitHub} from './mock-github.mjs';
-const seed=JSON.parse(readFileSync('_site/editor/posts.json','utf8')),mock=new MockGitHub(seed);
+import {mockWorker} from './mock-worker.mjs';
+import {passwordProof} from '../public/editor-crypto.js';
+const seed=JSON.parse(readFileSync('_site/editor/posts.json','utf8'));
+const locked=JSON.parse(readFileSync('public/editor/locked.json','utf8'));
+const server=await mockWorker(seed,await passwordProof(process.env.TEST_EDITOR_PASSWORD,locked.kdf)),mock=server.github;
 mkdirSync('test-results',{recursive:true});
 const browser=await chromium.launch({headless:true,channel:'chrome'});
 const page=await browser.newPage({viewport:{width:1440,height:1000}});
 const errors=[];page.on('pageerror',error=>errors.push(error.message));
-await page.route('https://api.github.com/repos/Infekted11/arts-angels-north-shore/**',async route=>{
-  const request=route.request();const response=await mock.handle(request.url(),{method:request.method(),headers:request.headers(),body:request.postData()});
-  await route.fulfill({status:response.status,contentType:'application/json',body:await response.text(),headers:{'access-control-allow-origin':'*'}});
+const githubRequests=[];page.on('request',request=>{if(request.url().startsWith('https://api.github.com'))githubRequests.push(request.url());});
+await page.route('https://arts-angels-editor.artsangelsnorthshore.workers.dev/**',async route=>{
+  const request=route.request();const response=await server.fetcher(request.url(),{method:request.method(),headers:request.headers(),...(request.postData()?{body:request.postData()}:{} )});
+  await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
 });
 await page.goto('http://localhost:4173/arts-angels-north-shore/editor/');
 await page.locator('#password').fill('wrong password');await page.getByRole('button',{name:'Sign in',exact:true}).click();
-await page.getByText('Incorrect password or the editor could not be loaded.').waitFor();
+await page.getByText('Incorrect password.').waitFor();
 assert.equal(await page.locator('#workspace').count(),0);
 await page.locator('#password').fill(process.env.TEST_EDITOR_PASSWORD);await page.getByRole('button',{name:'Sign in',exact:true}).click();
 await page.locator('.new-post').waitFor();
-await page.locator('#github-settings summary').click();
-await page.locator('#github-token').fill('test-token');await page.getByRole('button',{name:'Connect GitHub',exact:true}).click();
-await page.getByText('Connected',{exact:true}).waitFor();
 await page.screenshot({path:'test-results/editor-grid.png'});
 await page.getByRole('button',{name:'New post',exact:false}).click();
 await page.locator('#title').fill('Browser test draft');await page.locator('#contents').fill('Test body.');
@@ -42,7 +43,7 @@ assert(JSON.parse(mock.blobs.get(mock.files().get(jsonPath))).unpublished);asser
 await page.getByRole('button',{name:'Delete',exact:true}).click();await page.getByText('Post deleted.',{exact:true}).waitFor();assert(!mock.files().has(draftPath));assert(!mock.files().has(jsonPath));
 await page.setViewportSize({width:390,height:844});await page.screenshot({path:'test-results/editor-mobile.png'});assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
 assert.equal(await page.evaluate(()=>JSON.stringify({...localStorage})), '{}');assert.equal(await page.evaluate(()=>JSON.stringify({...sessionStorage})), '{}');
-assert(!await page.locator('#github-token').inputValue());assert.deepEqual(errors,[]);
+assert.equal(await page.locator('#github-token').count(),0);assert.deepEqual(githubRequests,[]);assert.deepEqual(errors,[]);
 await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.locator('#password').waitFor();assert.equal(await page.locator('#workspace').count(),0);
-console.log('Passed: wrong/correct password, project subpath, GitHub connection, grid, bold/italic, encrypted draft/file privacy, publish, unpublish, delete, mobile, token lifetime, sign-out.');
+console.log('Passed: wrong/correct password, project subpath, password-only session, grid, bold/italic, encrypted draft/file privacy, publish, unpublish, delete, mobile, no GitHub token in browser, sign-out.');
 await browser.close();

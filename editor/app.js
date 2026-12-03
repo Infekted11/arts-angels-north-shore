@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify';
 import {GitHubPosts} from './github.js';
 import {toBase64} from '../public/editor-crypto.js';
-export async function startEditor({key,base}){
+export async function startEditor({key,base,session}){
 const clean=body=>{
   const value=DOMPurify.sanitize(body,{ALLOWED_TAGS:['p','div','br','b','strong','i','em','u','h2','h3','h4','ul','ol','li','blockquote','a','img','hr','pre','code','table','thead','tbody','tr','th','td','iframe'],ALLOWED_ATTR:['href','src','alt','title','loading','class'],ALLOW_DATA_ATTR:false,ADD_DATA_URI_TAGS:['a'],ALLOWED_URI_REGEXP:/^(?:(?:https?|mailto):|\/(?!\/)|#|data:(?:image\/(?:png|jpeg|gif|webp)|application\/pdf|text\/plain|application\/vnd.openxmlformats-officedocument.wordprocessingml.document);base64,)/i});
   const doc=new DOMParser().parseFromString(value,'text/html');
@@ -21,6 +21,7 @@ const displayBody=body=>{
 const response=await fetch(new URL('editor/posts.json',base),{cache:'no-store'});
 if(!response.ok)throw new Error('Unable to load posts.');
 const backend=new GitHubPosts({key,seed:await response.json(),clean});
+await backend.connect(session);
 const $=selector=>document.querySelector(selector);
 let current=null,revision=null,published=false,dirty=false,busy=false,savedRange=null;
 const message=text=>{$('#message').textContent=text;};
@@ -121,14 +122,7 @@ $('#file').addEventListener('change',()=>task(async()=>{
   else{element.href=attachment.url;element.textContent=attachment.name;}
   document.execCommand('insertHTML',false,element.outerHTML);edited();$('#file').value='';
 }));
-$('#connect-form').addEventListener('submit',event=>{
-  event.preventDefault();task(async()=>{
-    const input=$('#github-token'),token=input.value;input.value='';
-    await backend.connect(token);
-    $('#connection-state').textContent='Connected';$('#github-settings').open=false;
-    if(!dirty)await library();message('Connected to GitHub. Drafts are encrypted before saving.');
-  });
-});
+
 await library();
 
 }

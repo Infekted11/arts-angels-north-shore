@@ -1,0 +1,22 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "arts-angels-editor",
+  "main": "index.js",
+  "compatibility_date": "2026-12-02",
+  "account_id": "b54ec3e4481f79dc4673952fd5c1cf06",
+  "workers_dev": true,
+  "observability": {
+    "enabled": false
+  },
+  "ratelimits": [
+    {
+      "name": "LOGIN_LIMITER",
+      "namespace_id": "94101",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    }
+  ],
+  "preview_urls": false
+}

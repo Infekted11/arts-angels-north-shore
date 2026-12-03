@@ -2190,15 +2190,17 @@ async function decrypt(envelope, key, context) {
   return JSON.parse(decoder.decode(data));
 }
 
+// public/editor-api.js
+var EDITOR_API = "https://arts-angels-editor.artsangelsnorthshore.workers.dev";
+
 // editor/github.js
-var REPO = "Infekted11/arts-angels-north-shore";
-var BRANCH = "main";
 var encoder2 = new TextEncoder();
 var decoder2 = new TextDecoder();
 var encode = (value) => toBase64(encoder2.encode(typeof value === "string" ? value : JSON.stringify(value, null, 2) + "\n"));
 var GitHubPosts = class {
-  #token = "";
-  constructor({ key, seed, clean }) {
+  #session = "";
+  constructor({ key, seed, clean, endpoint = EDITOR_API }) {
+    this.endpoint = endpoint;
     this.key = key;
     this.seed = seed;
     this.clean = clean;
@@ -2207,36 +2209,30 @@ var GitHubPosts = class {
     this.tree = /* @__PURE__ */ new Map();
   }
   async request(path, body, method = body ? "POST" : "GET") {
-    const response = await fetch(`https://api.github.com/repos/${REPO}${path}`, { method, headers: { Accept: "application/vnd.github+json", "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28", ...this.#token ? { Authorization: `Bearer ${this.#token}` } : {} }, ...body ? { body: JSON.stringify(body) } : {} });
-    if (!response.ok) {
-      if (response.status === 401 || response.status === 403) throw new Error("GitHub access was denied. Check your token and its Contents read/write permission.");
-      if ([409, 422].includes(response.status)) throw new Error("The repository changed in another window. Reopen the post before saving again.");
-      throw new Error(`GitHub request failed (${response.status}). Your changes are still in this window.`);
-    }
-    return response.status === 204 ? {} : response.json();
+    const response = await fetch(`${this.endpoint}${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.#session}` }, ...body ? { body: JSON.stringify(body) } : {} });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "The publishing service could not complete this request. Your changes remain in the editor.");
+    return data;
   }
-  async connect(token) {
-    if (!token.trim()) throw new Error("Enter a GitHub token.");
-    this.#token = token.trim();
+  async connect(session) {
+    if (!session) throw new Error("Sign in to continue.");
+    this.#session = session;
     try {
       await this.refresh();
     } catch (error) {
-      this.#token = "";
+      this.#session = "";
       throw error;
     }
   }
   requireConnection() {
-    if (!this.#token) throw new Error("Connect GitHub above to save drafts or publish changes.");
+    if (!this.#session) throw new Error("Sign in again to save drafts or publish changes.");
   }
   async snapshot() {
-    const ref = await this.request(`/git/ref/heads/${BRANCH}`);
-    const commit = await this.request(`/git/commits/${ref.object.sha}`);
-    const tree = await this.request(`/git/trees/${commit.tree.sha}?recursive=1`);
-    if (tree.truncated) throw new Error("Repository listing was incomplete. No changes were made.");
-    return { head: ref.object.sha, treeSha: commit.tree.sha, files: new Map(tree.tree.filter((f) => f.type === "blob").map((f) => [f.path, f.sha])) };
+    const data = await this.request("/snapshot");
+    return { ...data, files: new Map(data.files) };
   }
   async readBlob(sha) {
-    const blob = await this.request(`/git/blobs/${sha}`);
+    const blob = await this.request(`/blob/${sha}`);
     const bytes = Uint8Array.from(atob(blob.content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
     return JSON.parse(decoder2.decode(bytes));
   }
@@ -2264,26 +2260,13 @@ var GitHubPosts = class {
   }
   async commit(message, changes, expected) {
     this.requireConnection();
-    const snapshot = await this.snapshot();
-    for (const [path, sha] of Object.entries(expected)) if ((snapshot.files.get(path) || null) !== sha) throw new Error("This post changed in another window. Reopen it before saving.");
-    const tree = [];
-    for (const change of changes) {
-      let sha = null;
-      if (change.content !== null) {
-        const blob = await this.request("/git/blobs", { content: change.content, encoding: "base64" });
-        sha = blob.sha;
-      } else if (!snapshot.files.has(change.path)) continue;
-      tree.push({ path: change.path, mode: "100644", type: "blob", sha });
+    for (const change of changes) if (!Object.hasOwn(expected, change.path)) expected[change.path] = this.tree.get(change.path) || null;
+    const result = await this.request("/commit", { message, changes, expected });
+    for (const [path, sha] of result.files) {
+      if (sha) this.tree.set(path, sha);
+      else this.tree.delete(path);
     }
-    if (!tree.length) return;
-    const nextTree = await this.request("/git/trees", { base_tree: snapshot.treeSha, tree });
-    const commit = await this.request("/git/commits", { message, tree: nextTree.sha, parents: [snapshot.head] });
-    await this.request(`/git/refs/heads/${BRANCH}`, { sha: commit.sha, force: false }, "PATCH");
-    for (const item of tree) {
-      if (item.sha) this.tree.set(item.path, item.sha);
-      else this.tree.delete(item.path);
-    }
-    return { commit: commit.sha, files: new Map(tree.map((f) => [f.path, f.sha])) };
+    return { ...result, files: new Map(result.files) };
   }
   list() {
     const all = new Map([...this.live].map(([id, p]) => [id, { ...p, published: true, hasDraft: false }]));
@@ -2365,7 +2348,7 @@ var GitHubPosts = class {
 };
 
 // editor/app.js
-async function startEditor({ key, base }) {
+async function startEditor({ key, base, session }) {
   const clean = (body) => {
     const value = purify_default.sanitize(body, { ALLOWED_TAGS: ["p", "div", "br", "b", "strong", "i", "em", "u", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "a", "img", "hr", "pre", "code", "table", "thead", "tbody", "tr", "th", "td", "iframe"], ALLOWED_ATTR: ["href", "src", "alt", "title", "loading", "class"], ALLOW_DATA_ATTR: false, ADD_DATA_URI_TAGS: ["a"], ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|\/(?!\/)|#|data:(?:image\/(?:png|jpeg|gif|webp)|application\/pdf|text\/plain|application\/vnd.openxmlformats-officedocument.wordprocessingml.document);base64,)/i });
     const doc = new DOMParser().parseFromString(value, "text/html");
@@ -2391,6 +2374,7 @@ async function startEditor({ key, base }) {
   const response = await fetch(new URL("editor/posts.json", base), { cache: "no-store" });
   if (!response.ok) throw new Error("Unable to load posts.");
   const backend = new GitHubPosts({ key, seed: await response.json(), clean });
+  await backend.connect(session);
   const $ = (selector) => document.querySelector(selector);
   let current = null, revision = null, published = false, dirty = false, busy = false, savedRange = null;
   const message = (text2) => {
@@ -2601,18 +2585,6 @@ async function startEditor({ key, base }) {
     edited();
     $("#file").value = "";
   }));
-  $("#connect-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    task(async () => {
-      const input = $("#github-token"), token = input.value;
-      input.value = "";
-      await backend.connect(token);
-      $("#connection-state").textContent = "Connected";
-      $("#github-settings").open = false;
-      if (!dirty) await library();
-      message("Connected to GitHub. Drafts are encrypted before saving.");
-    });
-  });
   await library();
 }
 export {
