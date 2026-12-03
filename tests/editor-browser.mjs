@@ -2,9 +2,8 @@ import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {mockWorker} from './mock-worker.mjs';
-import {EDITOR_API} from '../public/editor-api.js';
 import {passwordProof} from '../public/editor-crypto.js';
-const seed=JSON.parse(readFileSync('_site/editor/posts.json','utf8')).map(post=>({...post,source:post.id+'.md'}));
+const seed=JSON.parse(readFileSync('_site/editor/posts.json','utf8'));
 const locked=JSON.parse(readFileSync('public/editor/locked.json','utf8'));
 const server=await mockWorker(seed,await passwordProof(process.env.TEST_EDITOR_PASSWORD,locked.kdf)),mock=server.github;
 mkdirSync('test-results',{recursive:true});
@@ -12,7 +11,7 @@ const browser=await chromium.launch({headless:true,channel:'chrome'});
 const page=await browser.newPage({viewport:{width:1440,height:1000}});
 const errors=[];page.on('pageerror',error=>errors.push(error.message));
 const githubRequests=[];page.on('request',request=>{if(request.url().startsWith('https://api.github.com'))githubRequests.push(request.url());});
-await page.route(EDITOR_API+'/**',async route=>{
+await page.route('https://arts-angels-editor.artsangelsnorthshore.workers.dev/**',async route=>{
   const request=route.request();const response=await server.fetcher(request.url(),{method:request.method(),headers:request.headers(),...(request.postData()?{body:request.postData()}:{} )});
   await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
 });
@@ -42,11 +41,11 @@ assert(!mock.blobs.get(mock.files().get(draftPath)).includes('Browser test draft
 assert(![...mock.files().keys()].some(path=>path.startsWith('public/uploads/')));
 await page.screenshot({path:'test-results/editor-writing.png'});
 page.on('dialog',dialog=>dialog.accept());
-await page.getByRole('button',{name:'Publish',exact:true}).click();await page.getByText('Published in Supabase. The live site will update with the next scheduled build (within an hour).',{exact:true}).waitFor();
+await page.getByRole('button',{name:'Publish',exact:true}).click();await page.getByText('Published to GitHub. The live site will update when deployment finishes.',{exact:true}).waitFor();
 const jsonPath=[...mock.files().keys()].find(path=>path.startsWith('posts/')&&path.endsWith('.json'));
 const post=JSON.parse(mock.blobs.get(mock.files().get(jsonPath)));assert.equal(post.title,'Browser test draft');assert(!post.body.includes('data:'));assert(post.body.includes('/uploads/'));
 assert([...mock.files().keys()].some(path=>path.startsWith('public/uploads/')));
-await page.getByRole('button',{name:'Unpublish',exact:true}).click();await page.getByText('Unpublished in Supabase. The live site will update with the next scheduled build (within an hour).',{exact:true}).waitFor();
+await page.getByRole('button',{name:'Unpublish',exact:true}).click();await page.getByText('Unpublished in GitHub. The live site will update when deployment finishes.',{exact:true}).waitFor();
 assert(JSON.parse(mock.blobs.get(mock.files().get(jsonPath))).unpublished);assert(mock.files().has(draftPath));
 await page.getByRole('button',{name:'Delete',exact:true}).click();await page.getByText('Post deleted.',{exact:true}).waitFor();assert(!mock.files().has(draftPath));assert(!mock.files().has(jsonPath));
 await page.setViewportSize({width:390,height:844});await page.screenshot({path:'test-results/editor-mobile.png'});assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));

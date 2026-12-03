@@ -26,12 +26,8 @@ shutil.copytree(source, output)
 for directory in output.iterdir():
     if directory.is_dir() and re.fullmatch(r'[0-9]{4}', directory.name):
         shutil.rmtree(directory)
-remote = Path(__file__).resolve().parents[1] / '.supabase-content'
-posts_dir = remote/'posts' if remote.exists() else None
-if remote.exists() and (remote/'public').exists():
-    shutil.copytree(remote/'public', output, dirs_exist_ok=True)
-build_blog(output, posts_dir=posts_dir)
-build_editor(output, posts_dir=posts_dir)
+build_blog(output)
+build_editor(output)
 # Version the editor's module imports as well as its HTML entry point.
 # The encrypted workspace always loads fresh, so its scripts must stay in sync.
 login_script = output/'editor-login.js'

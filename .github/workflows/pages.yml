@@ -42,8 +42,6 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Fetch Google Calendar data
         run: python scripts/sync-calendar.py
-      - name: Sync published content from Supabase
-        run: python scripts/sync-supabase.py
       - name: Prepare site paths
         run: python3 scripts/build-pages.py --base-path '${{ steps.pages.outputs.base_path }}'
       - name: Check encrypted editor
