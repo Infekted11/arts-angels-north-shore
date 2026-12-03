@@ -4,14 +4,15 @@
   "type": "module",
   "scripts": {
     "build:editor": "esbuild editor/app.js --bundle --format=esm --outfile=public/editor-app.js",
-    "test": "node --test tests/editor.test.mjs tests/worker.test.mjs",
+    "test": "node --test tests/editor.test.mjs tests/worker.test.mjs tests/content.test.mjs",
     "dev": "node scripts/serve.mjs"
   },
   "dependencies": {
     "dompurify": "^3.3.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.0",
     "esbuild": "^0.27.0",
-    "@playwright/test": "^1.58.0"
+    "linkedom": "^0.18.15"
   }
 }

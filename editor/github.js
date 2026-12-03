@@ -82,7 +82,9 @@ export class GitHubPosts {
         const path=`uploads/${id}/${crypto.randomUUID()}.${ext}`;uploads.push({path:`public/${path}`,content:match[2]});element.setAttribute(attribute,`/${path}`);
       }
       post.body=doc.body.innerHTML;post.excerpt=(doc.body.textContent||'').replace(/\s+/g,' ').trim().slice(0,220);
-      const result=await this.commit('Publish blog post',[...uploads,{path:postPath,content:encode(post)},{path:draftPath,content:encode(await encrypt(post,this.key,`aans:draft:${id}`))}],expected);
+      const usedFiles=new Set([...doc.querySelectorAll('a[href],img[src]')].map(element=>element.getAttribute('href')||element.getAttribute('src')));
+      const removedUploads=[...this.tree.keys()].filter(path=>path.startsWith(`public/uploads/${id}/`)&&!usedFiles.has('/'+path.slice(7))).map(path=>({path,content:null}));
+      const result=await this.commit('Publish blog post',[...uploads,...removedUploads,{path:postPath,content:encode(post)},{path:draftPath,content:encode(await encrypt(post,this.key,`aans:draft:${id}`))}],expected);
       this.live.set(id,post);this.drafts.set(id,{post,revision:result.files.get(draftPath)});return {revision:result.files.get(draftPath),commit:result.commit};
     }
     if(action==='unpublish'){

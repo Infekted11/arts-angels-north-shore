@@ -1020,7 +1020,7 @@ function createDOMPurify() {
   let document2 = window2.document;
   const originalDocument = document2;
   const currentScript = originalDocument.currentScript;
-  const HTMLTemplateElement = window2.HTMLTemplateElement, Node = window2.Node, Element = window2.Element, NodeFilter = window2.NodeFilter, DOMParser2 = window2.DOMParser, MutationObserver = window2.MutationObserver, trustedTypes = window2.trustedTypes;
+  const HTMLTemplateElement = window2.HTMLTemplateElement, Node2 = window2.Node, Element = window2.Element, NodeFilter = window2.NodeFilter, DOMParser2 = window2.DOMParser, MutationObserver = window2.MutationObserver, trustedTypes = window2.trustedTypes;
   const ElementPrototype = Element.prototype;
   const remove = lookupGetter(ElementPrototype, "remove");
   const removeChild = lookupGetter(ElementPrototype, "removeChild");
@@ -1030,9 +1030,9 @@ function createDOMPurify() {
   const getParentNode = lookupGetter(ElementPrototype, "parentNode");
   const getShadowRoot = lookupGetter(ElementPrototype, "shadowRoot");
   const getAttributes = lookupGetter(ElementPrototype, "attributes");
-  const getNodeType = Node && Node.prototype ? lookupGetter(Node.prototype, "nodeType") : null;
-  const getNodeName = Node && Node.prototype ? lookupGetter(Node.prototype, "nodeName") : null;
-  const getOwnerDocument = Node && Node.prototype ? lookupGetter(Node.prototype, "ownerDocument") : null;
+  const getNodeType = Node2 && Node2.prototype ? lookupGetter(Node2.prototype, "nodeType") : null;
+  const getNodeName = Node2 && Node2.prototype ? lookupGetter(Node2.prototype, "nodeName") : null;
+  const getOwnerDocument = Node2 && Node2.prototype ? lookupGetter(Node2.prototype, "ownerDocument") : null;
   const _readNodeType = function _readNodeType2(node) {
     return getNodeType ? getNodeType(node) : node.nodeType;
   };
@@ -2318,7 +2318,9 @@ var GitHubPosts = class {
       }
       post.body = doc.body.innerHTML;
       post.excerpt = (doc.body.textContent || "").replace(/\s+/g, " ").trim().slice(0, 220);
-      const result = await this.commit("Publish blog post", [...uploads, { path: postPath, content: encode(post) }, { path: draftPath, content: encode(await encrypt(post, this.key, `aans:draft:${id}`)) }], expected);
+      const usedFiles = new Set([...doc.querySelectorAll("a[href],img[src]")].map((element) => element.getAttribute("href") || element.getAttribute("src")));
+      const removedUploads = [...this.tree.keys()].filter((path) => path.startsWith(`public/uploads/${id}/`) && !usedFiles.has("/" + path.slice(7))).map((path) => ({ path, content: null }));
+      const result = await this.commit("Publish blog post", [...uploads, ...removedUploads, { path: postPath, content: encode(post) }, { path: draftPath, content: encode(await encrypt(post, this.key, `aans:draft:${id}`)) }], expected);
       this.live.set(id, post);
       this.drafts.set(id, { post, revision: result.files.get(draftPath) });
       return { revision: result.files.get(draftPath), commit: result.commit };
@@ -2347,10 +2349,80 @@ var GitHubPosts = class {
   }
 };
 
+// editor/content.js
+var FILE_ICON = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h6"/></svg>';
+var TRASH_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>';
+var fileURL = (value) => /^(?:data:(?:image\/|application\/|text\/)|.*\/uploads\/)/i.test(value || "");
+function attachmentLink(doc, url, name) {
+  const link = doc.createElement("a");
+  link.className = "post-attachment";
+  link.setAttribute("href", url);
+  link.textContent = name;
+  return link;
+}
+function serializeAttachments(root) {
+  for (const wrapper of root.querySelectorAll(".editor-attachment")) {
+    const link = wrapper.querySelector("a[href]");
+    if (!link) {
+      wrapper.remove();
+      continue;
+    }
+    wrapper.replaceWith(attachmentLink(root.ownerDocument, link.getAttribute("href"), wrapper.querySelector(".attachment-name")?.textContent || link.textContent));
+  }
+}
+function hydrateAttachments(root) {
+  const doc = root.ownerDocument;
+  for (const image of root.querySelectorAll("img[src]")) {
+    if (!fileURL(image.getAttribute("src"))) continue;
+    image.replaceWith(attachmentLink(doc, image.getAttribute("src"), image.getAttribute("alt") || "Image attachment"));
+  }
+  for (const link of root.querySelectorAll("a[href]")) {
+    if (link.closest(".editor-attachment") || !link.classList.contains("post-attachment") && !fileURL(link.getAttribute("href")) && !/\.(?:pdf|docx?|txt)(?:[?#]|$)/i.test(link.getAttribute("href"))) continue;
+    const name = link.textContent || "Attachment", url = link.getAttribute("href");
+    for (const frame of root.querySelectorAll("iframe[src]")) if (frame.getAttribute("src") === url) frame.remove();
+    link.className = "post-attachment";
+    link.replaceChildren();
+    const icon = doc.createElement("span");
+    icon.className = "attachment-icon";
+    icon.innerHTML = FILE_ICON;
+    icon.setAttribute("aria-hidden", "true");
+    const label = doc.createElement("span");
+    label.className = "attachment-name";
+    label.textContent = name;
+    link.append(icon, label);
+    link.setAttribute("download", name);
+    link.setAttribute("target", "_blank");
+    link.setAttribute("rel", "noopener noreferrer");
+    const wrapper = doc.createElement("span");
+    wrapper.className = "editor-attachment";
+    wrapper.setAttribute("contenteditable", "false");
+    const remove = doc.createElement("button");
+    remove.type = "button";
+    remove.className = "remove-attachment";
+    remove.setAttribute("aria-label", `Remove ${name}`);
+    remove.title = `Remove ${name}`;
+    remove.innerHTML = TRASH_ICON;
+    link.replaceWith(wrapper);
+    wrapper.append(link, remove);
+  }
+}
+function normalizeLinkURL(value) {
+  let url = value.trim();
+  if (!url || /[\u0000-\u001f\u007f]/.test(url) || url.startsWith("//") || url.includes("\\")) throw new Error("Enter a website address, email address, or a site path such as /calendar/.");
+  if (url.startsWith("#") || url.startsWith("/")) return url;
+  if (/^[^\s@:/?#]+@[^\s@:/?#]+\.[^\s@:/?#]+$/.test(url)) url = "mailto:" + url;
+  else if (!/^[a-z][a-z\d+.-]*:/i.test(url)) url = "https://" + url;
+  const parsed = new URL(url);
+  if (!["https:", "http:", "mailto:", "tel:"].includes(parsed.protocol) || ["http:", "https:"].includes(parsed.protocol) && (!parsed.hostname || parsed.username || parsed.password)) throw new Error("Use an https, http, email, phone, or internal link.");
+  return parsed.href;
+}
+
 // editor/app.js
 async function startEditor({ key, base, session }) {
   const clean = (body) => {
-    const value = purify_default.sanitize(body, { ALLOWED_TAGS: ["p", "div", "br", "b", "strong", "i", "em", "u", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "a", "img", "hr", "pre", "code", "table", "thead", "tbody", "tr", "th", "td", "iframe"], ALLOWED_ATTR: ["href", "src", "alt", "title", "loading", "class"], ALLOW_DATA_ATTR: false, ADD_DATA_URI_TAGS: ["a"], ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|\/(?!\/)|#|data:(?:image\/(?:png|jpeg|gif|webp)|application\/pdf|text\/plain|application\/vnd.openxmlformats-officedocument.wordprocessingml.document);base64,)/i });
+    const source = new DOMParser().parseFromString(body, "text/html");
+    serializeAttachments(source.body);
+    const value = purify_default.sanitize(source.body.innerHTML, { ALLOWED_TAGS: ["p", "div", "br", "b", "strong", "i", "em", "u", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "a", "img", "hr", "pre", "code", "table", "thead", "tbody", "tr", "th", "td", "iframe"], ALLOWED_ATTR: ["href", "src", "alt", "title", "loading", "class"], ALLOW_DATA_ATTR: false, ADD_DATA_URI_TAGS: ["a"], ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|\/(?!\/)|#|data:(?:image\/(?:png|jpeg|gif|webp)|application\/pdf|text\/plain|application\/vnd.openxmlformats-officedocument.wordprocessingml.document);base64,)/i });
     const doc = new DOMParser().parseFromString(value, "text/html");
     for (const frame of doc.querySelectorAll("iframe")) if (!/^\/(?:assets|uploads)\/[^?#]+\.pdf$/i.test(frame.getAttribute("src") || "")) frame.remove();
     for (const element of doc.querySelectorAll("[src],[href]")) for (const attr of ["src", "href"]) {
@@ -2458,6 +2530,7 @@ async function startEditor({ key, base, session }) {
     }
     $("#title").value = post.title;
     $("#contents").innerHTML = displayBody(post.body);
+    hydrateAttachments($("#contents"));
     dirty = false;
     savedRange = null;
     $("#post-state").textContent = published ? "Published version stays live" : "Unpublished draft";
@@ -2496,6 +2569,7 @@ async function startEditor({ key, base, session }) {
     revision = result.revision;
     published = true;
     $("#contents").innerHTML = displayBody(backend.open(current).post.body);
+    hydrateAttachments($("#contents"));
     $("#post-state").textContent = "Publication queued";
     message("Published to GitHub. The live site will update when deployment finishes.");
   }));
@@ -2553,6 +2627,11 @@ async function startEditor({ key, base, session }) {
     });
   }
   $("#contents").addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      openLinkDialog();
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && ["b", "i", "u"].includes(event.key.toLowerCase())) {
       event.preventDefault();
       document.execCommand({ b: "bold", i: "italic", u: "underline" }[event.key.toLowerCase()]);
@@ -2564,6 +2643,113 @@ async function startEditor({ key, base, session }) {
     document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
     edited();
   });
+  let linkRange = null, activeLink = null;
+  function openLinkDialog(anchor = null) {
+    if (busy) return;
+    restoreSelection();
+    const selection = getSelection();
+    linkRange = selection.getRangeAt(0).cloneRange();
+    if (linkRange.cloneContents().querySelector(".editor-attachment")) {
+      message("Select text outside an attachment to add a link.");
+      return;
+    }
+    const node = selection.anchorNode?.nodeType === Node.ELEMENT_NODE ? selection.anchorNode : selection.anchorNode?.parentElement;
+    activeLink = anchor || node?.closest("a");
+    if (activeLink && (!$("#contents").contains(activeLink) || activeLink.closest(".editor-attachment"))) activeLink = null;
+    if (activeLink) {
+      linkRange.selectNodeContents(activeLink);
+    }
+    $("#link-text").value = activeLink?.textContent || selection.toString();
+    $("#link-url").value = activeLink?.getAttribute("href") || "";
+    $("#remove-link").hidden = !activeLink;
+    $("#link-error").textContent = "";
+    $("#link-dialog").showModal();
+    $("#link-url").focus();
+    $("#link-url").select();
+  }
+  function restoreLinkRange() {
+    if (!linkRange || !$("#contents").contains(linkRange.commonAncestorContainer)) return;
+    $("#contents").focus();
+    const selection = getSelection();
+    selection.removeAllRanges();
+    if (linkRange && $("#contents").contains(linkRange.commonAncestorContainer)) selection.addRange(linkRange);
+  }
+  $("#insert-link").addEventListener("mousedown", (event) => event.preventDefault());
+  $("#insert-link").addEventListener("click", () => openLinkDialog());
+  $("#cancel-link").addEventListener("click", () => $("#link-dialog").close());
+  $("#link-dialog").addEventListener("close", restoreLinkRange);
+  $("#link-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    let url;
+    try {
+      url = normalizeLinkURL($("#link-url").value);
+    } catch (error) {
+      $("#link-error").textContent = error.message;
+      $("#link-url").focus();
+      return;
+    }
+    const text2 = $("#link-text").value.trim() || linkRange?.toString() || url;
+    const selectedText = linkRange?.toString(), fragment = document.createElement("div");
+    if (linkRange) fragment.append(linkRange.cloneContents());
+    for (const nested of fragment.querySelectorAll("a")) nested.replaceWith(...nested.childNodes);
+    $("#link-dialog").close();
+    restoreLinkRange();
+    if (activeLink && $("#contents").contains(activeLink)) {
+      const range = document.createRange();
+      range.selectNode(activeLink);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    if (selectedText && text2 === selectedText) anchor.append(...fragment.childNodes);
+    else anchor.textContent = text2;
+    document.execCommand("insertHTML", false, anchor.outerHTML);
+    linkRange = null;
+    activeLink = null;
+    edited();
+  });
+  $("#remove-link").addEventListener("click", () => {
+    if (!activeLink) return;
+    const contents = activeLink.innerHTML;
+    $("#link-dialog").close();
+    restoreLinkRange();
+    const range = document.createRange();
+    range.selectNode(activeLink);
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.execCommand("insertHTML", false, contents);
+    linkRange = null;
+    activeLink = null;
+    edited();
+  });
+  $("#contents").addEventListener("click", (event) => {
+    const remove = event.target.closest(".remove-attachment");
+    if (remove) {
+      event.preventDefault();
+      if (busy) return;
+      const wrapper = remove.closest(".editor-attachment"), name = wrapper.querySelector(".attachment-name").textContent;
+      $("#contents").focus();
+      const range = document.createRange();
+      range.selectNode(wrapper);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand("delete");
+      savedRange = null;
+      edited();
+      message(`Removed ${name} from this draft.`);
+      $("#contents").focus();
+      return;
+    }
+    const anchor = event.target.closest("a");
+    if (anchor && !anchor.closest(".editor-attachment")) {
+      event.preventDefault();
+      openLinkDialog(anchor);
+    }
+  });
   $("#insert-file").addEventListener("mousedown", (event) => event.preventDefault());
   $("#insert-file").addEventListener("click", () => $("#file").click());
   $("#file").addEventListener("change", () => task(async () => {
@@ -2573,15 +2759,9 @@ async function startEditor({ key, base, session }) {
     form.append("file", file);
     const attachment = await api("upload", form);
     restoreSelection();
-    const element = document.createElement(attachment.type.startsWith("image/") ? "img" : "a");
-    if (element.tagName === "IMG") {
-      element.src = attachment.url;
-      element.alt = attachment.name;
-    } else {
-      element.href = attachment.url;
-      element.textContent = attachment.name;
-    }
-    document.execCommand("insertHTML", false, element.outerHTML);
+    const element = attachmentLink(document, attachment.url, attachment.name);
+    document.execCommand("insertHTML", false, element.outerHTML + "<br>");
+    hydrateAttachments($("#contents"));
     edited();
     $("#file").value = "";
   }));

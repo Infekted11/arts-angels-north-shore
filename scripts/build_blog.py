@@ -64,12 +64,12 @@ def sanitize_post_html(body):
         if tag.name not in allowed:
             tag.unwrap()
             continue
-        attrs = {'a':{'href','title'},'img':{'src','alt','loading'},'iframe':{'src','title','loading','class'}}.get(tag.name, set())
+        attrs = {'a':{'href','title','class'},'img':{'src','alt','loading'},'iframe':{'src','title','loading','class'}}.get(tag.name, set())
         for attr in list(tag.attrs):
             if attr not in attrs:
                 del tag[attr]
         for attr in ['src','href']:
-            if attr in tag.attrs and not re.match(r'^(?:/(?!/)|https?://|mailto:|#)', tag[attr], re.I):
+            if attr in tag.attrs and not re.match(r'^(?:/(?!/)|https?://|mailto:|tel:|#)', tag[attr], re.I):
                 del tag[attr]
         if tag.name == 'iframe' and not re.fullmatch(r'/(?:assets|uploads)/[^?#]+\.pdf', tag.get('src', ''), re.I):
             tag.decompose()

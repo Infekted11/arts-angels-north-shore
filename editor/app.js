@@ -1,9 +1,12 @@
 import DOMPurify from 'dompurify';
 import {GitHubPosts} from './github.js';
 import {toBase64} from '../public/editor-crypto.js';
+import {attachmentLink,hydrateAttachments,serializeAttachments,normalizeLinkURL} from './content.js';
 export async function startEditor({key,base,session}){
 const clean=body=>{
-  const value=DOMPurify.sanitize(body,{ALLOWED_TAGS:['p','div','br','b','strong','i','em','u','h2','h3','h4','ul','ol','li','blockquote','a','img','hr','pre','code','table','thead','tbody','tr','th','td','iframe'],ALLOWED_ATTR:['href','src','alt','title','loading','class'],ALLOW_DATA_ATTR:false,ADD_DATA_URI_TAGS:['a'],ALLOWED_URI_REGEXP:/^(?:(?:https?|mailto):|\/(?!\/)|#|data:(?:image\/(?:png|jpeg|gif|webp)|application\/pdf|text\/plain|application\/vnd.openxmlformats-officedocument.wordprocessingml.document);base64,)/i});
+  const source=new DOMParser().parseFromString(body,'text/html');
+  serializeAttachments(source.body);
+  const value=DOMPurify.sanitize(source.body.innerHTML,{ALLOWED_TAGS:['p','div','br','b','strong','i','em','u','h2','h3','h4','ul','ol','li','blockquote','a','img','hr','pre','code','table','thead','tbody','tr','th','td','iframe'],ALLOWED_ATTR:['href','src','alt','title','loading','class'],ALLOW_DATA_ATTR:false,ADD_DATA_URI_TAGS:['a'],ALLOWED_URI_REGEXP:/^(?:(?:https?|mailto|tel):|\/(?!\/)|#|data:(?:image\/(?:png|jpeg|gif|webp)|application\/pdf|text\/plain|application\/vnd.openxmlformats-officedocument.wordprocessingml.document);base64,)/i});
   const doc=new DOMParser().parseFromString(value,'text/html');
   for(const frame of doc.querySelectorAll('iframe'))if(!/^\/(?:assets|uploads)\/[^?#]+\.pdf$/i.test(frame.getAttribute('src')||''))frame.remove();
   for(const element of doc.querySelectorAll('[src],[href]'))for(const attr of ['src','href']){
@@ -59,7 +62,7 @@ async function openPost(id){
   let post={title:'',body:''};
   current=null;revision=null;published=false;
   if(id){const data=await api(`post/${id}`);post=data.post;revision=data.revision;published=data.published;current=post.id;}
-  $('#title').value=post.title;$('#contents').innerHTML=displayBody(post.body);dirty=false;savedRange=null;
+  $('#title').value=post.title;$('#contents').innerHTML=displayBody(post.body);hydrateAttachments($('#contents'));dirty=false;savedRange=null;
   $('#post-state').textContent=published?'Published version stays live':'Unpublished draft';
   $('#library').hidden=true;$('#workspace').hidden=false;setBusy(busy);message('');$('#title').focus();
 }
@@ -75,7 +78,7 @@ $('#back').addEventListener('click',()=>task(async()=>{if(dirty){await save();}a
 $('#publish').addEventListener('click',()=>task(async()=>{
   if(!confirm(published?'Publish these changes to the live post?':'Publish this post?'))return;
   if(dirty||!revision)await save();
-  const result=await api('publish',{id:current,revision});revision=result.revision;published=true;$('#contents').innerHTML=displayBody(backend.open(current).post.body);$('#post-state').textContent='Publication queued';message('Published to GitHub. The live site will update when deployment finishes.');
+  const result=await api('publish',{id:current,revision});revision=result.revision;published=true;$('#contents').innerHTML=displayBody(backend.open(current).post.body);hydrateAttachments($('#contents'));$('#post-state').textContent='Publication queued';message('Published to GitHub. The live site will update when deployment finishes.');
 }));
 $('#unpublish').addEventListener('click',()=>task(async()=>{
   if(!confirm('Unpublish this post? A private draft will remain.'))return;
@@ -104,6 +107,7 @@ for(const button of document.querySelectorAll('[data-command]')){
   button.addEventListener('click',()=>{restoreSelection();document.execCommand(button.dataset.command,false,button.dataset.value||null);edited();});
 }
 $('#contents').addEventListener('keydown',event=>{
+  if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){event.preventDefault();openLinkDialog();return;}
   if((event.metaKey||event.ctrlKey)&&['b','i','u'].includes(event.key.toLowerCase())){
     event.preventDefault();document.execCommand({b:'bold',i:'italic',u:'underline'}[event.key.toLowerCase()]);edited();
   }
@@ -111,16 +115,72 @@ $('#contents').addEventListener('keydown',event=>{
 $('#contents').addEventListener('paste',event=>{
   event.preventDefault();document.execCommand('insertText',false,event.clipboardData.getData('text/plain'));edited();
 });
+let linkRange=null,activeLink=null;
+function openLinkDialog(anchor=null){
+  if(busy)return;
+  restoreSelection();
+  const selection=getSelection();linkRange=selection.getRangeAt(0).cloneRange();
+  if(linkRange.cloneContents().querySelector('.editor-attachment')){message('Select text outside an attachment to add a link.');return;}
+  const node=selection.anchorNode?.nodeType===Node.ELEMENT_NODE?selection.anchorNode:selection.anchorNode?.parentElement;
+  activeLink=anchor||node?.closest('a');
+  if(activeLink&&(!$('#contents').contains(activeLink)||activeLink.closest('.editor-attachment')))activeLink=null;
+  if(activeLink){linkRange.selectNodeContents(activeLink);}
+  $('#link-text').value=activeLink?.textContent||selection.toString();
+  $('#link-url').value=activeLink?.getAttribute('href')||'';
+  $('#remove-link').hidden=!activeLink;$('#link-error').textContent='';
+  $('#link-dialog').showModal();$('#link-url').focus();$('#link-url').select();
+}
+function restoreLinkRange(){
+  if(!linkRange||!$('#contents').contains(linkRange.commonAncestorContainer))return;
+  $('#contents').focus();const selection=getSelection();selection.removeAllRanges();
+  if(linkRange&&$('#contents').contains(linkRange.commonAncestorContainer))selection.addRange(linkRange);
+}
+$('#insert-link').addEventListener('mousedown',event=>event.preventDefault());
+$('#insert-link').addEventListener('click',()=>openLinkDialog());
+$('#cancel-link').addEventListener('click',()=>$('#link-dialog').close());
+$('#link-dialog').addEventListener('close',restoreLinkRange);
+$('#link-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  let url;try{url=normalizeLinkURL($('#link-url').value);}catch(error){$('#link-error').textContent=error.message;$('#link-url').focus();return;}
+  const text=$('#link-text').value.trim()||linkRange?.toString()||url;
+  const selectedText=linkRange?.toString(),fragment=document.createElement('div');
+  if(linkRange)fragment.append(linkRange.cloneContents());
+  for(const nested of fragment.querySelectorAll('a'))nested.replaceWith(...nested.childNodes);
+  $('#link-dialog').close();restoreLinkRange();
+  if(activeLink&&$('#contents').contains(activeLink)){
+    // Select the whole anchor so replacing a link never leaves nested anchors.
+    const range=document.createRange();range.selectNode(activeLink);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+  }
+  const anchor=document.createElement('a');anchor.href=url;if(selectedText&&text===selectedText)anchor.append(...fragment.childNodes);else anchor.textContent=text;
+  document.execCommand('insertHTML',false,anchor.outerHTML);linkRange=null;activeLink=null;edited();
+});
+$('#remove-link').addEventListener('click',()=>{
+  if(!activeLink)return;
+  const contents=activeLink.innerHTML;$('#link-dialog').close();restoreLinkRange();
+  const range=document.createRange();range.selectNode(activeLink);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+  document.execCommand('insertHTML',false,contents);
+  linkRange=null;activeLink=null;edited();
+});
+$('#contents').addEventListener('click',event=>{
+  const remove=event.target.closest('.remove-attachment');
+  if(remove){
+    event.preventDefault();if(busy)return;
+    const wrapper=remove.closest('.editor-attachment'),name=wrapper.querySelector('.attachment-name').textContent;
+    $('#contents').focus();const range=document.createRange();range.selectNode(wrapper);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+    document.execCommand('delete');savedRange=null;edited();message(`Removed ${name} from this draft.`);$('#contents').focus();return;
+  }
+  const anchor=event.target.closest('a');
+  if(anchor&&!anchor.closest('.editor-attachment')){event.preventDefault();openLinkDialog(anchor);}
+});
+
 $('#insert-file').addEventListener('mousedown',event=>event.preventDefault());
 $('#insert-file').addEventListener('click',()=>$('#file').click());
 $('#file').addEventListener('change',()=>task(async()=>{
   const file=$('#file').files[0];if(!file)return;
   const form=new FormData();form.append('file',file);
   const attachment=await api('upload',form);restoreSelection();
-  const element=document.createElement(attachment.type.startsWith('image/')?'img':'a');
-  if(element.tagName==='IMG'){element.src=attachment.url;element.alt=attachment.name;}
-  else{element.href=attachment.url;element.textContent=attachment.name;}
-  document.execCommand('insertHTML',false,element.outerHTML);edited();$('#file').value='';
+  const element=attachmentLink(document,attachment.url,attachment.name);
+  document.execCommand('insertHTML',false,element.outerHTML+'<br>');hydrateAttachments($('#contents'));edited();$('#file').value='';
 }));
 
 await library();

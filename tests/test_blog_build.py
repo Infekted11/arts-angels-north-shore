@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from build_blog import load_posts
+from build_blog import load_posts, sanitize_post_html
 from bs4 import BeautifulSoup
 
 class BlogBuildTests(unittest.TestCase):
@@ -50,6 +50,13 @@ class BlogBuildTests(unittest.TestCase):
 class EditorPostTests(unittest.TestCase):
     setUp = BlogBuildTests.setUp
     write_post = BlogBuildTests.write_post
+    def test_attachment_presentation_survives_without_editor_controls(self):
+        body = sanitize_post_html('<p><a class="post-attachment" href="/uploads/post/notes.txt">notes.txt</a><button class="remove-attachment">Delete</button></p>')
+        soup = BeautifulSoup(body, 'html.parser')
+        self.assertEqual(soup.a['class'], ['post-attachment'])
+        self.assertEqual(soup.a.get_text(), 'notes.txt')
+        self.assertIsNone(soup.button)
+
     def test_json_override_and_unpublish_do_not_leak_into_listing(self):
         self.write_post('Original published contents')
         original = load_posts(self.posts,self.public)[0]
