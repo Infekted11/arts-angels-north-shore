@@ -1,5 +1,5 @@
 import {GALLERY_PHOTO_BYTES,GALLERY_MEDIA_PATH,GALLERY_IMAGE_PATH} from '../editor/gallery-limits.js';
-import {galleryUploadStream} from './gallery-upload.js';
+import {galleryUploadStream,preparedGalleryUploadStream} from './gallery-upload.js';
 const REPO='Infekted11/arts-angels-north-shore',BRANCH='main';
 const ORIGINS=new Set(['https://artsangelsns.org','https://infekted11.github.io']);
 const encoder=new TextEncoder();
@@ -107,7 +107,8 @@ export function createWorker(fetchGitHub=fetch){
         const prepared=request.headers.get('Content-Type')==='application/vnd.aans.github-blob+json';
         const limit=(privatePart?8*1024*1024:Math.ceil(GALLERY_PHOTO_BYTES/3)*4)+128;
         if(Number(request.headers.get('Content-Length'))>limit)return json({error:'Each photo must be 20 MB or smaller.'},413);
-        const stream=galleryUploadStream(request.body,{privatePart,prepared,legacy:privatePart&&!request.headers.get('Content-Type')?.startsWith('application/json'),limit});
+        if(prepared&&(!request.headers.has('Content-Length')||!Number.isSafeInteger(Number(request.headers.get('Content-Length')))))return json({error:'Photo request size is missing. Please reload the editor.'},411);
+        const stream=prepared?await preparedGalleryUploadStream(request.body,{privatePart}):galleryUploadStream(request.body,{privatePart,legacy:privatePart&&!request.headers.get('Content-Type')?.startsWith('application/json'),limit});
         const uploaded=await fetchGitHub(`https://api.github.com/repos/${REPO}/git/blobs`,{method:'POST',headers:{Authorization:`Bearer ${env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'Arts-Angels-Editor'},body:stream,duplex:'half'});
         if(!uploaded.ok)throw new Error('GitHub could not upload this photo. Try again.');
         const response=await uploaded.json();

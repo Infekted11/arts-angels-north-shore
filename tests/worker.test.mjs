@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mockWorker} from './mock-worker.mjs';
 import {createSession,verifySession,validateChanges} from '../worker/index.js';
-import {galleryUploadStream} from '../worker/gallery-upload.js';
+import {galleryUploadStream,preparedGalleryUploadStream} from '../worker/gallery-upload.js';
 const endpoint='https://editor.test';
 const post=(path,data,session,origin='http://localhost:4173')=>new Request(endpoint+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(session?{Authorization:`Bearer ${session}`}:{})},body:JSON.stringify(data)});
 test('server checks sign-in proof, origins, session signatures, expiry and sign-in rate limits',async()=>{
@@ -57,9 +57,9 @@ test('prepared uploads pass through unchanged with tiny network chunks',async()=
     const bytes=new TextEncoder().encode(wire);
     for(const width of [1,7,65536]){
       const body=new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=width)c.enqueue(bytes.slice(i,i+width));c.close();}});
-      assert.equal(await new Response(galleryUploadStream(body,{privatePart,prepared:true,limit:10000})).text(),wire);
+      assert.equal(await new Response(await preparedGalleryUploadStream(body,{privatePart})).text(),wire);
     }
   }
   const wire=JSON.stringify({encoding:'utf-8',content:'Private plaintext'.repeat(30)});
-  await assert.rejects(new Response(galleryUploadStream(new Blob([wire]).stream(),{privatePart:true,prepared:true,limit:10000})).text(),/Invalid/);
+  await assert.rejects(preparedGalleryUploadStream(new Blob([wire]).stream(),{privatePart:true}),/Invalid/);
 });
