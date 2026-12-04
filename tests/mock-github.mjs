@@ -11,6 +11,7 @@ export class MockGitHub {
     const headers=new Headers(options.headers);
     if(headers.get('authorization')!=='Bearer test-token')return Response.json({message:'Unauthorized'},{status:401});
     let data;
+    if(path==='/dispatches'&&method==='POST'){this.dispatches=(this.dispatches||0)+1;return new Response(null,{status:204});}
     if(path==='/git/ref/heads/main')data={object:{sha:this.head}};
     else if(path.startsWith('/git/commits/')&&method==='GET')data={tree:{sha:this.commits.get(path.split('/').pop())}};
     else if(path.startsWith('/git/trees/')&&method==='GET')data={truncated:false,tree:[...this.trees.get(path.split('/').pop())].map(([path,sha])=>({path,sha,type:'blob'}))};

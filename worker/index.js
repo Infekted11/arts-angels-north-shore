@@ -100,6 +100,14 @@ export function createWorker(fetchGitHub=fetch){
         return response.json();
       };
       const receiptFor=async(path,sha)=>base64(new Uint8Array(await crypto.subtle.sign('HMAC',await hmacKey(env.SESSION_SECRET),encoder.encode(`${path}\n${sha}`))));
+      const deploy=async()=>{
+        try{
+          const response=await fetchGitHub(`https://api.github.com/repos/${REPO}/dispatches`,{method:'POST',headers:{Authorization:`Bearer ${env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'Arts-Angels-Editor'},body:JSON.stringify({event_type:"editor-publish"})});
+          if(!response.ok)return {status:'failed',error:`GitHub rejected the deployment request (${response.status}).`};
+          return {status:'requested'};
+        }catch{return {status:'failed',error:'Unable to reach GitHub to start deployment.'};}
+      };
+      if(path==='/deploy'&&request.method==='POST')return json({deployment:await deploy()});
       if(path==='/gallery/upload'&&request.method==='POST'){
         const target=new URL(request.url).searchParams.get('path')||'';
         const privatePart=GALLERY_MEDIA_PATH.test(target);
@@ -142,7 +150,8 @@ export function createWorker(fetchGitHub=fetch){
         const nextTree=await github('/git/trees',{base_tree:current.treeSha,tree});
         const commit=await github('/git/commits',{message:['Save encrypted blog draft','Publish blog post','Unpublish blog post','Delete blog post','Save encrypted gallery draft','Publish gallery'].includes(message)?message:'Update blog post',tree:nextTree.sha,parents:[current.head]});
         await github(`/git/refs/heads/${BRANCH}`,{sha:commit.sha,force:false},'PATCH');
-        return json({commit:commit.sha,files:tree.map(item=>[item.path,item.sha])});
+        const publicChange=changes.some(change=>change.path.startsWith('posts/')||change.path==='public/gallery/photos.json');
+        return json({commit:commit.sha,files:tree.map(item=>[item.path,item.sha]),...(publicChange?{deployment:await deploy()}:{})});
       }
       return json({error:'Not found.'},404);
     }catch(error){return json({error:error instanceof SyntaxError?'Invalid request.':error.message||'Unable to complete the request.'},error.status||400);}

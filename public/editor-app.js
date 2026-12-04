@@ -2281,6 +2281,7 @@ var GitHubPosts = class {
       if (sha) this.tree.set(path, sha);
       else this.tree.delete(path);
     }
+    if (result.deployment?.status === "failed") this.deploymentWarning = "Changes are saved, but site redeployment could not start. " + result.deployment.error + " Use Retry site deployment.";
     return { ...result, files: new Map(result.files) };
   }
   list() {
@@ -2815,6 +2816,12 @@ async function startEditor({ key, base, session }) {
   const $ = (selector) => document.querySelector(selector);
   let current = null, revision = null, published = false, dirty = false, busy = false, savedRange = null;
   let gallery = null;
+  const retryDeployment = document.createElement("button");
+  retryDeployment.type = "button";
+  retryDeployment.id = "retry-deployment";
+  retryDeployment.textContent = "Retry site deployment";
+  retryDeployment.hidden = true;
+  $("#message").after(retryDeployment);
   const message = (text2) => {
     $("#message").textContent = text2;
   };
@@ -2846,6 +2853,7 @@ async function startEditor({ key, base, session }) {
   }
   async function task(callback) {
     if (busy) return;
+    retryDeployment.disabled = true;
     setBusy(true);
     message("");
     try {
@@ -2853,9 +2861,22 @@ async function startEditor({ key, base, session }) {
     } catch (error) {
       message(error.message);
     } finally {
+      if (backend.deploymentWarning) {
+        message(backend.deploymentWarning);
+        retryDeployment.hidden = false;
+        backend.deploymentWarning = null;
+      }
+      retryDeployment.disabled = false;
       setBusy(false);
     }
   }
+  retryDeployment.addEventListener("click", () => task(async () => {
+    const { deployment } = await backend.request("/deploy", {});
+    if (deployment.status === "requested") {
+      retryDeployment.hidden = true;
+      message("Site redeployment started.");
+    } else message("Changes remain saved. " + deployment.error);
+  }));
   async function library() {
     gallery?.hide();
     const { posts } = await api("posts");

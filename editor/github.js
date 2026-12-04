@@ -55,6 +55,7 @@ export class GitHubPosts {
     for(const change of changes)if(!Object.hasOwn(expected,change.path))expected[change.path]=this.tree.get(change.path)||null;
     const result=await this.request('/commit',{message,changes,expected});
     for(const [path,sha] of result.files){if(sha)this.tree.set(path,sha);else this.tree.delete(path);}
+    if(result.deployment?.status==='failed')this.deploymentWarning='Changes are saved, but site redeployment could not start. '+result.deployment.error+' Use Retry site deployment.';
     return {...result,files:new Map(result.files)};
   }
   list(){

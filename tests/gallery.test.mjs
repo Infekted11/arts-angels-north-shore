@@ -16,6 +16,7 @@ test('gallery drafts stay encrypted, survive reopening and publish photos atomic
     const backend=new GitHubPosts({key,seed:[],clean:x=>x});await backend.connect(server.session);
     const gallery=new GitHubGallery(backend);assert.equal((await gallery.open()).photos.length,0);
     await gallery.save({version:1,photos:[photo]});
+    assert.equal(server.github.dispatches||0,0,'private drafts do not trigger deployment');
     assert(!server.github.files().has(GALLERY_PATH));
     const envelope=JSON.parse(server.github.blobs.get(server.github.files().get(GALLERY_DRAFT)));
     assert(!JSON.stringify(envelope).includes(photo.alt));assert(!JSON.stringify(envelope).includes('data:image'));
@@ -23,6 +24,7 @@ test('gallery drafts stay encrypted, survive reopening and publish photos atomic
     assert(savedPhoto.src.startsWith('draft-image:'));assert.equal(savedPhoto.upload.parts.length,1);
     const reopened=new GitHubGallery(backend);assert.deepEqual((await reopened.open()).photos,[savedPhoto]);
     const live=await reopened.publish();assert.match(live.photos[0].src,/^\/uploads\/gallery\/.*\.png$/);
+    assert.equal(server.github.dispatches,1,'publishing explicitly starts a Pages deployment');
     assert(server.github.files().has('public'+live.photos[0].src));
     assert.deepEqual(JSON.parse(server.github.blobs.get(server.github.files().get(GALLERY_PATH))),live);
     await backend.refresh();assert.equal(backend.list().length,0);
@@ -146,5 +148,17 @@ test('staged upload receipts cannot be forged or applied to a different path',as
     await assert.rejects(backend.commit('Publish gallery',[{...staged,path:`public/uploads/gallery/${crypto.randomUUID()}.png`}],{}),/receipt/);
     await assert.rejects(backend.stageGalleryBlob('public/editor-app.js',image.split(',')[1]),/path/);
     assert.equal(server.github.head,head);
+  }finally{globalThis.fetch=original;}
+});
+
+test('a rejected deployment does not lose published gallery changes and exposes a retry warning',async()=>{
+  const key=await deriveKey('deploy test',{name:'PBKDF2',iterations:600000,salt:toBase64(new Uint8Array(32))});
+  const server=await mockWorker([]),original=globalThis.fetch;globalThis.fetch=server.fetcher;
+  const handle=server.github.handle.bind(server.github);
+  server.github.handle=(url,options)=>url.endsWith('/dispatches')?Promise.resolve(Response.json({message:'denied'},{status:403})):handle(url,options);
+  try{
+    const backend=new GitHubPosts({key,seed:[],clean:x=>x});await backend.connect(server.session);
+    const gallery=new GitHubGallery(backend);await gallery.open();await gallery.save({version:1,photos:[]});
+    await gallery.publish();assert(server.github.files().has(GALLERY_PATH));assert.match(backend.deploymentWarning,/Changes are saved.*403/);
   }finally{globalThis.fetch=original;}
 });

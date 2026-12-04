@@ -29,6 +29,7 @@ await backend.connect(session);
 const $=selector=>document.querySelector(selector);
 let current=null,revision=null,published=false,dirty=false,busy=false,savedRange=null;
 let gallery=null;
+const retryDeployment=document.createElement('button');retryDeployment.type='button';retryDeployment.id='retry-deployment';retryDeployment.textContent='Retry site deployment';retryDeployment.hidden=true;$('#message').after(retryDeployment);
 const message=text=>{$('#message').textContent=text;};
 async function api(path,body){
   if(path==='posts')return {posts:backend.list()};
@@ -45,7 +46,8 @@ async function api(path,body){
 }
 function edited(){dirty=true;$('#post-state').textContent='Unsaved changes';}
 function setBusy(value){busy=value;document.querySelectorAll('#post-form button,#back,#logout,#manage-gallery,#gallery-workspace button,#gallery-workspace input,#gallery-workspace select').forEach(b=>b.disabled=value||b.dataset.locked==='true');$('#unpublish').hidden=!published;$('#delete').hidden=!current;}
-async function task(callback){if(busy)return;setBusy(true);message('');try{await callback();}catch(error){message(error.message);}finally{setBusy(false);}}
+async function task(callback){if(busy)return;retryDeployment.disabled=true;setBusy(true);message('');try{await callback();}catch(error){message(error.message);}finally{if(backend.deploymentWarning){message(backend.deploymentWarning);retryDeployment.hidden=false;backend.deploymentWarning=null;}retryDeployment.disabled=false;setBusy(false);}}
+retryDeployment.addEventListener('click',()=>task(async()=>{const {deployment}=await backend.request('/deploy',{});if(deployment.status==='requested'){retryDeployment.hidden=true;message('Site redeployment started.');}else message('Changes remain saved. '+deployment.error);}));
 async function library(){
   gallery?.hide();
   const {posts}=await api('posts');
