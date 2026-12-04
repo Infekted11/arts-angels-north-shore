@@ -1,5 +1,5 @@
 /* Standalone interactions; no WordPress service or runtime is required. */
-for (const nav of document.querySelectorAll('.wp-block-navigation')) {
+for (const nav of document.querySelectorAll('nav.wp-block-navigation')) {
   const panel=nav.querySelector('.wp-block-navigation__responsive-container');
   const open=nav.querySelector('.wp-block-navigation__responsive-container-open');
   const close=nav.querySelector('.wp-block-navigation__responsive-container-close');
@@ -7,7 +7,12 @@ for (const nav of document.querySelectorAll('.wp-block-navigation')) {
   open?.addEventListener('click',()=>toggle(true)); close?.addEventListener('click',()=>toggle(false));
   nav.addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false);if(e.key==='Tab'&&panel?.classList.contains('is-menu-open')){const all=[...panel.querySelectorAll('a,button')].filter(x=>x.getClientRects().length);const first=all[0],last=all.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}});
   panel?.addEventListener('click',e=>{if(e.target.closest('a')&&panel.classList.contains('is-menu-open'))toggle(false);});
-  for(const button of nav.querySelectorAll('.wp-block-navigation-submenu__toggle'))button.addEventListener('click',()=>{const expanded=button.getAttribute('aria-expanded')==='true';button.setAttribute('aria-expanded',String(!expanded));button.parentElement.classList.toggle('submenu-open',!expanded);});
+  for(const [index,button] of [...nav.querySelectorAll('.wp-block-navigation-submenu__toggle')].entries()){
+    const submenu=button.parentElement.querySelector(':scope > .wp-block-navigation__submenu-container');
+    button.setAttribute('aria-expanded','false');
+    if(submenu){submenu.id ||= `${panel.id}-submenu-${index+1}`;button.setAttribute('aria-controls',submenu.id);}
+    button.addEventListener('click',()=>{const expanded=button.getAttribute('aria-expanded')==='true';button.setAttribute('aria-expanded',String(!expanded));button.parentElement.classList.toggle('submenu-open',!expanded);});
+  }
 }
 for(const group of document.querySelectorAll('.wp-block-tabs')){
   const tabs=[...group.querySelectorAll('[role="tab"]')],panels=[...group.querySelectorAll('[role="tabpanel"]')];

@@ -72,6 +72,70 @@
     width: 100%;
     margin: 16px 0 0 !important;
   }
+
+  /* Keep the mobile overlay compact, with tap-to-expand submenus. */
+  .wp-block-navigation .wp-block-navigation__responsive-container.is-menu-open {
+    padding: 20px 24px;
+  }
+  .wp-block-navigation .is-menu-open .wp-block-navigation__responsive-container-close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+  }
+  .wp-block-navigation .is-menu-open .wp-block-navigation__responsive-container-content {
+    align-items: stretch;
+    text-align: left;
+    gap: 0;
+  }
+  .wp-block-navigation .is-menu-open .wp-block-navigation__responsive-container-content .wp-block-navigation__container {
+    width: 100%;
+    align-items: stretch;
+    gap: 4px;
+    font-size: 18px;
+    line-height: 1.4;
+  }
+  .wp-block-navigation .is-menu-open .wp-block-navigation__responsive-container-content .wp-block-navigation-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    width: 100%;
+  }
+  .wp-block-navigation .is-menu-open .wp-block-navigation__responsive-container-content .wp-block-navigation-item__content {
+    padding: 10px 0;
+    text-align: left;
+  }
+  .wp-block-navigation .is-menu-open .wp-block-navigation__responsive-container-content .wp-block-navigation__submenu-icon {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+  }
+  .wp-block-navigation .is-menu-open .wp-block-navigation__submenu-icon svg {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+  }
+  .wp-block-navigation .is-menu-open .wp-block-navigation__responsive-container-content .has-child > .wp-block-navigation__submenu-container {
+    display: none;
+    grid-column: 1 / -1;
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 0 8px 16px;
+    gap: 0;
+    font-size: 16px;
+    line-height: 1.4;
+    border-left: 1px solid #ddd;
+  }
+  .wp-block-navigation .is-menu-open .wp-block-navigation__responsive-container-content .has-child.submenu-open > .wp-block-navigation__submenu-container {
+    display: flex;
+  }
+  .wp-block-navigation .is-menu-open button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
 }
 
 .back-to-top {
