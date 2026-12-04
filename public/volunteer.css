@@ -1,0 +1,13 @@
+.volunteer-opportunities{margin-bottom:var(--wp--preset--spacing--70,48px)}
+.volunteer-opportunities h1{margin-top:0}
+.volunteer-opportunity{border-top:1px solid currentColor;padding:28px 0}
+.volunteer-opportunity h2{margin:0 0 16px;overflow-wrap:anywhere}
+.volunteer-opportunity p{margin:12px 0}
+.volunteer-date{font-weight:600}
+.volunteer-location{color:#555}
+.volunteer-description{white-space:pre-wrap;overflow-wrap:anywhere}
+.volunteer-calendar-link{display:inline-block;margin-top:8px;text-underline-offset:4px}
+.volunteer-empty{border-top:1px solid currentColor;padding-top:24px}
+#volunteer-list{margin-top:32px}
+#volunteer-retry-wrap[hidden],#volunteer-status[hidden]{display:none}
+.volunteer-opportunities :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:4px}

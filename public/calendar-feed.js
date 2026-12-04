@@ -9,7 +9,12 @@
         if (!response.ok) throw new Error('Calendar unavailable');
         const data = await response.json();
         if (!Array.isArray(data.events) || !data.rangeStart || !data.rangeEnd || !Number.isFinite(Date.parse(data.updatedAt))) throw new Error('Invalid calendar');
-        return data;
+        // Keep the calendar marker as metadata, never as visible description text.
+        return {...data, events: data.events.map(event => {
+          const description = typeof event.description === 'string' ? event.description : '';
+          const volunteer = /\[volunteer\]\s*$/i.test(description);
+          return {...event, volunteer, description: volunteer ? description.replace(/\s*\[volunteer\]\s*$/i, '') : description};
+        })};
       }
       async function refresh() {
         if (busy || stopped || document.hidden) return;
