@@ -25,7 +25,12 @@ for(const item of document.querySelectorAll('.wp-block-accordion-item')){
  const toggle=show=>{button.setAttribute('aria-expanded',String(show));item.classList.toggle('is-open',show);panel.hidden=!show;};toggle(false);button.addEventListener('click',()=>toggle(button.getAttribute('aria-expanded')!=='true'));
 }
 for(const image of document.querySelectorAll('.tiled-gallery__item img[role="button"]')){
- const open=()=>{const dialog=document.createElement('dialog');dialog.className='image-preview';dialog.setAttribute('aria-label',image.alt||'Image preview');const img=document.createElement('img');img.src=image.src;img.alt=image.alt;const close=document.createElement('button');close.className='image-preview-close';close.type='button';close.textContent='×';close.setAttribute('aria-label','Close image preview');close.addEventListener('click',()=>dialog.close());dialog.append(close,img);document.body.append(dialog);dialog.addEventListener('close',()=>{dialog.remove();image.focus();});dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.showModal();};image.addEventListener('click',open);image.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
+ // Resolve relative to this script so legacy pages and Pages subpaths work too.
+ const placeholder=new URL('gallery/image-unavailable.svg',document.querySelector('script[src*="site.js"]').src).href;
+ const unavailable=()=>{image.removeAttribute('srcset');image.src=placeholder;};
+ image.addEventListener('error',unavailable,{once:true});
+ if(image.complete&&!image.naturalWidth)unavailable();
+ const open=()=>{const dialog=document.createElement('dialog');dialog.className='image-preview';dialog.setAttribute('aria-label',image.alt||'Image preview');const img=document.createElement('img');img.src=image.dataset.previewSrc||image.currentSrc||image.src;img.alt=image.alt;img.addEventListener('error',()=>{img.src=image.currentSrc||placeholder;},{once:true});const close=document.createElement('button');close.className='image-preview-close';close.type='button';close.textContent='×';close.setAttribute('aria-label','Close image preview');close.addEventListener('click',()=>dialog.close());dialog.append(close,img);document.body.append(dialog);dialog.addEventListener('close',()=>{dialog.remove();image.focus();});dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.showModal();};image.addEventListener('click',open);image.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
 }
 
 // Keep the return-to-top control within reach on long pages.

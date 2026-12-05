@@ -35,7 +35,7 @@ class GalleryBuildTests(unittest.TestCase):
         self.assertNotIn('private invalid draft', str(soup))
 
     def test_missing_and_unsafe_photos_fail_before_publication(self):
-        for src in ['/assets/missing.jpg', '/assets/../../secret.jpg', 'data:image/png;base64,AAAA', 'https://example.com/photo.jpg']:
+        for src in [ '/assets/../../secret.jpg', 'data:image/png;base64,AAAA', 'https://example.com/photo.jpg']:
             with self.subTest(src=src):
                 self.write([{**self.photo, 'src': src}])
                 with self.assertRaises(ValueError):
@@ -77,3 +77,66 @@ class GalleryBuildTests(unittest.TestCase):
             (self.root/'gallery/photos.json').write_text(json.dumps(value))
             with self.assertRaises(ValueError):
                 build_gallery(self.root)
+
+    def test_missing_image_uses_placeholder(self):
+        self.write([{**self.photo, 'src': '/assets/missing.jpg'}])
+        build_gallery(self.root)
+        soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
+        self.assertEqual(soup.img['src'], '/gallery/image-unavailable.svg')
+        self.assertEqual(soup.img['width'], '640')
+
+    def test_variants_preserve_originals_dimensions_and_no_upscaling(self):
+        from PIL import Image
+        original = self.root/'assets/photo.jpg'
+        Image.new('RGB', (1200, 800), 'red').save(original)
+        before = original.read_bytes()
+        self.write([self.photo])
+        build_gallery(self.root)
+        soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
+        self.assertEqual(original.read_bytes(), before)
+        self.assertEqual((soup.img['width'], soup.img['height']), ('1200', '800'))
+        self.assertIn('320w', soup.img['srcset'])
+        self.assertIn('640w', soup.img['srcset'])
+        self.assertTrue(soup.img['data-preview-src'].endswith('-1200.webp'))
+        self.assertEqual(len(list((self.root/'gallery/optimized').glob('*.webp'))), 3)
+        Image.new('RGBA', (80, 40), (0, 0, 0, 0)).save(self.root/'assets/small.png')
+        self.write([{**self.photo, 'src': '/assets/small.png'}])
+        build_gallery(self.root)
+        soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
+        with Image.open(self.root/soup.img['src'].lstrip('/')) as small:
+            self.assertEqual(small.size, (80, 40))
+            self.assertEqual(small.mode, 'RGBA')
+
+    def test_animated_files_are_not_flattened(self):
+        from PIL import Image
+        path = self.root/'assets/animated.gif'
+        Image.new('RGB', (40, 30), 'red').save(path, save_all=True,
+            append_images=[Image.new('RGB', (40, 30), 'blue')], duration=100, loop=0)
+        self.write([{**self.photo, 'src': '/assets/animated.gif'}])
+        build_gallery(self.root)
+        soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
+        self.assertEqual(soup.img['src'], '/assets/animated.gif')
+        self.assertEqual(soup.img['width'], '40')
+        self.assertNotIn('srcset', soup.img.attrs)
+
+    def test_eager_tile_follows_rendered_category_order(self):
+        value = {'version': 1, 'categories': [{'id': 'first', 'name': 'First'}, {'id': 'last', 'name': 'Last'}],
+                 'photos': [{**self.photo, 'categoryId': 'first'}, {**self.photo, 'id': 'second', 'categoryId': 'last'}]}
+        (self.root/'gallery/photos.json').write_text(json.dumps(value))
+        build_gallery(self.root)
+        soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
+        self.assertEqual([i['loading'] for i in soup.select('img')], ['eager', 'lazy'])
+        self.assertEqual(soup.select_one('.gallery-category h2').get_text(), 'Last')
+
+    def test_exif_orientation_is_applied_before_dimensions(self):
+        from PIL import Image
+        image = Image.new('RGB', (80, 40), 'red')
+        exif = image.getexif()
+        exif[274] = 6
+        image.save(self.root/'assets/photo.jpg', exif=exif)
+        self.write([self.photo])
+        build_gallery(self.root)
+        soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
+        self.assertEqual((soup.img['width'], soup.img['height']), ('40', '80'))
+        with Image.open(self.root/soup.img['src'].lstrip('/')) as variant:
+            self.assertEqual(variant.size, (40, 80))

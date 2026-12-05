@@ -52,7 +52,8 @@ for path in output.rglob('*'):
             return match[1] + match[2] + '?v=' + digest + match[3]
         content = re.sub(r'''((?:href|src)=["'])(/[^/"'?#]+\.(?:js|css))(["'])''', version_asset, content)
     # HTML URL attributes, inline CSS, stylesheet URLs and social image metadata.
-    content = re.sub(r'''((?:href|src|poster|content)=["'])/(?!/)''', lambda m: m[1] + base + '/', content)
+    content = re.sub(r'''((?:href|src|data-preview-src|poster|content)=["'])/(?!/)''', lambda m: m[1] + base + '/', content)
+    content = re.sub(r'''(srcset=["'])([^"']+)(["'])''', lambda m: m[1] + re.sub(r'(^|,\s*)/(?!/)', lambda url: url[1] + base + '/', m[2]) + m[3], content)
     content = re.sub(r'''(url\(\s*["']?)/(?!/)''', lambda m: m[1] + base + '/', content)
     path.write_text(content)
 (output / '.nojekyll').touch()

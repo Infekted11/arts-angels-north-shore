@@ -3,6 +3,7 @@ import json
 import re
 from pathlib import Path
 from bs4 import BeautifulSoup
+from gallery_images import image_attributes
 
 
 def build_gallery(output):
@@ -34,14 +35,12 @@ def build_gallery(output):
         seen.add(identity)
         if not isinstance(src, str) or not re.fullmatch(r'/(?:assets/[A-Za-z0-9_-]+|uploads/gallery/[a-f0-9-]{36})\.(?:png|jpe?g|gif|webp)', src):
             raise ValueError('Invalid gallery image path')
-        if not (output/src.lstrip('/')).is_file():
-            raise ValueError(f'Missing gallery image: {src}')
         if not isinstance(alt, str) or not alt.strip() or len(alt) > 500:
             raise ValueError('Invalid gallery photo description')
         if 'categoryId' in photo and photo['categoryId'] not in category_ids:
             raise ValueError('Gallery photo refers to a missing category')
         figure = soup.new_tag('figure', attrs={'class': 'tiled-gallery__item'})
-        figure.append(soup.new_tag('img', src=src, alt=alt, loading='eager' if index < 3 else 'lazy', decoding='async', role='button', tabindex='0', attrs={'aria-haspopup': 'dialog', 'aria-label': 'Enlarge photo: '+alt}))
+        figure.append(soup.new_tag('img', alt=alt, loading='lazy', decoding='async', role='button', tabindex='0', attrs={**image_attributes(output, src), 'aria-haspopup': 'dialog', 'aria-label': 'Enlarge photo: '+alt}))
         figures.append((photo.get('categoryId'), figure))
     # Newest categories appear first; existing unassigned photos stay visible.
     groups = [(category['id'], category['name']) for category in reversed(categories)] + [(None, 'Uncategorized' if categories else None)]
@@ -64,4 +63,8 @@ def build_gallery(output):
         paragraph = soup.new_tag('p')
         paragraph.string = 'No photos yet.'
         collection.append(paragraph)
+    # Categories can reorder photos; prioritize the first rendered tile only.
+    first = collection.select_one('img')
+    if first:
+        first['loading'] = 'eager'
     page.write_text(str(soup))
