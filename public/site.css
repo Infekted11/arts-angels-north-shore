@@ -35,6 +35,23 @@
 }
 .image-preview-close:hover { background: #000c; }
 .image-preview-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.image-preview-with-details { border-radius: 0; }
+.image-preview-with-details img { margin: 0 auto; max-height: calc(90vh - 180px); max-height: calc(90dvh - 180px); }
+.image-preview-details {
+  box-sizing: border-box;
+  margin-top: 12px;
+  padding: 18px 22px;
+  max-height: 156px;
+  overflow: auto;
+  border-radius: 14px;
+  background: #fff;
+  color: #222;
+  font: 16px/1.5 var(--wp--preset--font-family--work-sans, 'Work Sans', sans-serif);
+  overflow-wrap: anywhere;
+}
+.image-preview-details p { margin: 0; }
+.image-preview-details .image-preview-category { margin-top: 6px; color: #666; font-size: 14px; }
+
 
 
 @media (max-width: 599px) {

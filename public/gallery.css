@@ -14,22 +14,22 @@
   letter-spacing: -.05em;
 }
 .gallery-heading p { margin: 0; text-align: left; color: #444; font-size: 18px; }
-.gallery-grid { columns: 3; column-gap: 20px; }
-.gallery-category + .gallery-category { margin-top: 44px; }
-.gallery-category h2 { margin: 0 0 24px; font-size: clamp(26px, 4vw, 36px); line-height: 1.2; letter-spacing: -.025em; }
-.gallery-grid .tiled-gallery__item { break-inside: avoid; margin: 0 0 20px; }
+.gallery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.gallery-grid .tiled-gallery__item { margin: 0; }
 .gallery-grid img {
   display: block;
   width: 100%;
+  aspect-ratio: 4 / 3;
   height: auto;
+  object-fit: cover;
   border-radius: 6px;
   cursor: zoom-in;
 }
 .gallery-grid img:focus-visible { outline: 2px solid #111; outline-offset: 4px; }
-@media (max-width: 800px) { .gallery-grid { columns: 2; } }
+@media (max-width: 800px) { .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 599px) {
   .gallery-page { padding: 42px 24px 56px; }
   .gallery-heading { margin-bottom: 30px; }
   .gallery-heading p { font-size: 16px; }
-  .gallery-grid { columns: 1; }
+  .gallery-grid { grid-template-columns: minmax(0, 1fr); }
 }

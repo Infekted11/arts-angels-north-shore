@@ -30,7 +30,15 @@ for(const image of document.querySelectorAll('.tiled-gallery__item img[role="but
  const unavailable=()=>{image.removeAttribute('srcset');image.src=placeholder;};
  image.addEventListener('error',unavailable,{once:true});
  if(image.complete&&!image.naturalWidth)unavailable();
- const open=()=>{const dialog=document.createElement('dialog');dialog.className='image-preview';dialog.setAttribute('aria-label',image.alt||'Image preview');const img=document.createElement('img');img.src=image.dataset.previewSrc||image.currentSrc||image.src;img.alt=image.alt;img.addEventListener('error',()=>{img.src=image.currentSrc||placeholder;},{once:true});const close=document.createElement('button');close.className='image-preview-close';close.type='button';close.textContent='×';close.setAttribute('aria-label','Close image preview');close.addEventListener('click',()=>dialog.close());dialog.append(close,img);document.body.append(dialog);dialog.addEventListener('close',()=>{dialog.remove();image.focus();});dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.showModal();};image.addEventListener('click',open);image.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
+ const open=()=>{const dialog=document.createElement('dialog');dialog.className='image-preview';dialog.setAttribute('aria-label',image.alt||'Image preview');const img=document.createElement('img');img.src=image.dataset.previewSrc||image.currentSrc||image.src;img.alt=image.alt;img.addEventListener('error',()=>{img.src=image.currentSrc||placeholder;},{once:true});const close=document.createElement('button');close.className='image-preview-close';close.type='button';close.textContent='×';close.setAttribute('aria-label','Close image preview');close.addEventListener('click',()=>dialog.close());dialog.append(close,img);
+ if(image.dataset.category){
+   dialog.classList.add('image-preview-with-details');
+   const details=document.createElement('div');details.className='image-preview-details';details.id='image-preview-details';
+   const description=document.createElement('p');description.className='image-preview-description';description.textContent=image.alt;
+   const category=document.createElement('p');category.className='image-preview-category';category.textContent=image.dataset.category;
+   details.append(description,category);dialog.append(details);dialog.setAttribute('aria-describedby',details.id);
+ }
+ document.body.append(dialog);dialog.addEventListener('close',()=>{dialog.remove();image.focus();});dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.showModal();};image.addEventListener('click',open);image.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
 }
 
 // Keep the return-to-top control within reach on long pages.

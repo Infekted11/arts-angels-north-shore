@@ -60,16 +60,18 @@ class GalleryBuildTests(unittest.TestCase):
         soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
         self.assertEqual(soup.img['src'], src)
 
-    def test_newest_category_sections_appear_first_and_keep_uncategorized_photos(self):
+    def test_continuous_grid_groups_newest_categories_first_and_keeps_uncategorized_photos(self):
         value = {'version': 1, 'categories': [{'id': 'music', 'name': 'Music'}, {'id': 'art', 'name': 'Art'}, {'id': 'empty', 'name': 'Empty'}],
                  'photos': [{**self.photo, 'id': 'a', 'categoryId': 'art'}, {**self.photo, 'id': 'b', 'categoryId': 'music'}, self.photo]}
         (self.root/'gallery/photos.json').write_text(json.dumps(value))
         build_gallery(self.root)
         soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
-        self.assertEqual([h.get_text() for h in soup.select('.gallery-category h2')], ['Art', 'Music', 'Uncategorized'])
+        self.assertEqual([i['data-category'] for i in soup.select('.gallery-grid img')], ['Art', 'Music', 'Uncategorized'])
+        self.assertEqual(len(soup.select('.gallery-grid')), 1)
+        self.assertFalse(soup.select('.gallery-category, h2'))
         self.assertEqual(len(soup.select('.gallery-grid img')), 3)
         build_gallery(self.root)
-        self.assertEqual(len(BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser').select('.gallery-category')), 3)
+        self.assertEqual(len(BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser').select('.gallery-grid > figure')), 3)
 
     def test_missing_category_and_duplicate_categories_fail_build(self):
         for categories in [[], [{'id': 'music', 'name': 'Music'}, {'id': 'music', 'name': 'Other'}]]:
@@ -126,7 +128,7 @@ class GalleryBuildTests(unittest.TestCase):
         build_gallery(self.root)
         soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
         self.assertEqual([i['loading'] for i in soup.select('img')], ['eager', 'lazy'])
-        self.assertEqual(soup.select_one('.gallery-category h2').get_text(), 'Last')
+        self.assertEqual(soup.select_one('.gallery-grid img')['data-category'], 'Last')
 
     def test_exif_orientation_is_applied_before_dimensions(self):
         from PIL import Image

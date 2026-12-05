@@ -14,7 +14,7 @@ def build_gallery(output):
     page = output/'gallery/index.html'
     soup = BeautifulSoup(page.read_text(), 'html.parser')
     collection = soup.select_one('.gallery-collection, .gallery-grid')
-    collection['class'] = ['gallery-collection']
+    collection['class'] = ['gallery-collection', 'gallery-grid']
     collection.clear()
     categories = value.get('categories', [])
     if not isinstance(categories, list) or len(categories) > 100:
@@ -26,6 +26,7 @@ def build_gallery(output):
             raise ValueError('Invalid gallery category')
         category_ids.add(identity)
         names.add(name.strip().lower())
+    category_names = {category['id']: category['name'] for category in categories}
     seen = set()
     figures = []
     for index, photo in enumerate(value['photos']):
@@ -40,25 +41,14 @@ def build_gallery(output):
         if 'categoryId' in photo and photo['categoryId'] not in category_ids:
             raise ValueError('Gallery photo refers to a missing category')
         figure = soup.new_tag('figure', attrs={'class': 'tiled-gallery__item'})
-        figure.append(soup.new_tag('img', alt=alt, loading='lazy', decoding='async', role='button', tabindex='0', attrs={**image_attributes(output, src), 'aria-haspopup': 'dialog', 'aria-label': 'Enlarge photo: '+alt}))
+        figure.append(soup.new_tag('img', alt=alt, loading='lazy', decoding='async', role='button', tabindex='0', attrs={**image_attributes(output, src), 'data-category': category_names.get(photo.get('categoryId'), 'Uncategorized'), 'aria-haspopup': 'dialog', 'aria-label': 'Enlarge photo: '+alt}))
         figures.append((photo.get('categoryId'), figure))
     # Newest categories appear first; existing unassigned photos stay visible.
-    groups = [(category['id'], category['name']) for category in reversed(categories)] + [(None, 'Uncategorized' if categories else None)]
-    for identity, name in groups:
-        photos = [figure for category_id, figure in figures if category_id == identity]
-        if not photos:
-            continue
-        section = soup.new_tag('section', attrs={'class': 'gallery-category'})
-        if name:
-            heading = soup.new_tag('h2', id='gallery-category-'+(identity or 'uncategorized'))
-            heading.string = name
-            section['aria-labelledby'] = heading['id']
-            section.append(heading)
-        grid = soup.new_tag('div', attrs={'class': 'gallery-grid'})
-        for figure in photos:
-            grid.append(figure)
-        section.append(grid)
-        collection.append(section)
+    groups = [category['id'] for category in reversed(categories)] + [None]
+    for identity in groups:
+        for category_id, figure in figures:
+            if category_id == identity:
+                collection.append(figure)
     if not value['photos']:
         paragraph = soup.new_tag('p')
         paragraph.string = 'No photos yet.'

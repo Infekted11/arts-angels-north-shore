@@ -21,7 +21,7 @@ try {
     const previews=await images.evaluateAll(imgs=>imgs.map(i=>i.dataset.previewSrc).filter(Boolean));
     if(mode==='after') {
       assert.equal(initial.filter(i=>i.loading==='eager').length,1);
-      assert(initial.some(i=>!i.loaded),'below-fold tiles defer loading');
+      assert(initial.slice(1).every(i=>i.loading==='lazy'),'remaining tiles use native lazy loading');
       assert(await images.evaluateAll(imgs=>imgs.every(i=>i.width>0&&i.getAttribute('width')&&i.getAttribute('height'))));
       const fetched=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>r.name));
       assert(!previews.some(src=>fetched.includes(base+src)),'lightbox images must not load before open');
@@ -41,10 +41,20 @@ try {
     if(mode==='after') {
       await page.evaluate(()=>scrollTo(0,0));
       await page.screenshot({path:`/private/tmp/aans-gallery-${width}.png`,fullPage:true});
+      await expect(page.locator('.gallery-grid')).toHaveCount(1);
+      await expect(page.locator('.gallery-category')).toHaveCount(0);
+      const positions=await images.evaluateAll(imgs=>imgs.map(i=>i.getBoundingClientRect().top));
+      assert(positions.every((top,index)=>index===0||top>=positions[index-1]),'newer categories stay above older categories');
       const first=images.first();await first.focus();await page.keyboard.press('Enter');
       let dialog=page.locator('dialog.image-preview');await expect(dialog).toBeVisible();
       await expect.poll(()=>dialog.locator('img').evaluate(i=>i.complete&&i.naturalWidth>0)).toBe(true);
       assert.equal(await dialog.locator('img').getAttribute('src'),await first.getAttribute('data-preview-src'));
+      await expect(dialog.locator('.image-preview-description')).toHaveText(await first.getAttribute('alt'));
+      await expect(dialog.locator('.image-preview-category')).toHaveText(await first.getAttribute('data-category'));
+      const photoBox=await dialog.locator('img').boundingBox(),detailsBox=await dialog.locator('.image-preview-details').boundingBox();
+      assert(detailsBox.y>=photoBox.y+photoBox.height,'details sit below the photo');
+      assert(detailsBox.y+detailsBox.height<=900,'preview fits viewport');
+      await page.screenshot({path:`/private/tmp/aans-gallery-preview-${width}.png`});
       await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(first).toBeFocused();
       await page.keyboard.press('Space');await expect(dialog).toBeVisible();
       await dialog.getByRole('button',{name:'Close image preview'}).click();await expect(first).toBeFocused();
