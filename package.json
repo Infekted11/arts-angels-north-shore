@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build:editor": "esbuild editor/app.js --bundle --format=esm --outfile=public/editor-app.js",
-    "test": "node --test tests/editor.test.mjs tests/worker.test.mjs tests/content.test.mjs tests/meetings.test.mjs tests/calendar-live.test.mjs tests/volunteer.test.mjs tests/gallery.test.mjs",
+    "test": "node --test tests/editor.test.mjs tests/worker.test.mjs tests/content.test.mjs tests/meetings.test.mjs tests/calendar-live.test.mjs tests/volunteer.test.mjs tests/gallery.test.mjs tests/coming-up.test.mjs",
     "dev": "node scripts/serve.mjs"
   },
   "dependencies": {

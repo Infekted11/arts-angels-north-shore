@@ -4,7 +4,7 @@
   const zone = 'America/New_York';
   const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date()).map(p => [p.type, p.value]));
   const today = `${todayParts.year}-${todayParts.month}-${todayParts.day}`;
-  let selected = today, month = today.slice(0, 7), data, lastTrigger;
+  let selected = today, month = today.slice(0, 7), data;
   const $ = selector => root.querySelector(selector);
   const make = (tag, className, text) => {
     const element = document.createElement(tag);
@@ -21,42 +21,19 @@
   const eventsOn = day => data.events.filter(event => {
     if (event.start.slice(0,10) > day) return false;
     if (event.start.slice(0,10) === day) return true;
-    if (event.allDay) return event.end > day;
-    return event.end.slice(0,10) > day || (event.end.slice(0,10) === day && event.end.slice(11,19) > '00:00:00');
+    const end = event.end || event.start;
+    if (event.allDay) return end > day;
+    return end.slice(0,10) > day || (end.slice(0,10) === day && end.slice(11,19) > '00:00:00');
   }).sort((a,b) => Number(b.allDay)-Number(a.allDay) || a.start.localeCompare(b.start));
-  const rangeLabel = event => {
-    if (event.allDay) {
-      const last = shiftDay(event.end, -1);
-      return dayLabel(event.start) + (last > event.start ? ' – ' + dayLabel(last) : '') + ' · All day';
-    }
-    return dayLabel(event.start) + ' · ' + timeLabel(event.start) + (event.end !== event.start ? ' – ' + (event.start.slice(0,10) !== event.end.slice(0,10) ? dayLabel(event.end) + ', ' : '') + timeLabel(event.end) : '') + ' Eastern';
-  };
-  const dialog = $('#calendar-event-dialog');
-  function showEvent(event, trigger) {
-    lastTrigger = trigger;
-    $('#calendar-event-title').textContent = event.title;
-    $('#calendar-event-date').textContent = rangeLabel(event);
-    $('#calendar-event-location').textContent = event.location;
-    $('#calendar-event-location').hidden = !event.location;
-    $('#calendar-event-description').textContent = event.description;
-    $('#calendar-event-description').hidden = !event.description;
-    const link = $('#calendar-event-link');
-    if (event.url && new URL(event.url).hostname === 'calendar.google.com') {
-      link.href = event.url;
-      link.hidden = false;
-    } else link.hidden = true;
-    dialog.showModal();
-  }
-  $('#calendar-event-close').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
-  dialog.addEventListener('close', () => lastTrigger?.focus());
+  const rangeLabel = event => window.artsCalendarFeed.when(event);
   function eventButton(event, compact = false) {
     const button = make('button', compact ? 'calendar-grid-event' : 'calendar-agenda-event');
     button.type = 'button';
+    button.setAttribute('aria-haspopup', 'dialog');
     button.append(make('span', 'calendar-event-time', eventTime(event)), make('span', 'calendar-event-name', event.title));
     if (!compact && event.location) button.append(make('span', 'calendar-event-location', event.location));
     button.setAttribute('aria-label', `${event.title}, ${rangeLabel(event)}. View details`);
-    button.addEventListener('click', () => showEvent(event, button));
+    button.addEventListener('click', () => window.artsEventDetails.open(event, button));
     return button;
   }
   function renderAgenda() {
@@ -134,6 +111,8 @@
   $('#calendar-retry').hidden = true;
   $('#calendar-body').hidden = true;
   const subscription = window.artsCalendarFeed.subscribe((next, saved) => {
+    // Keep the modal trigger connected so closing restores focus.
+    if (window.artsEventDetails.isOpen()) return;
     const firstLoad = !data;
     data = next;
     $('#calendar-month-picker').min=data.rangeStart.slice(0,7);
