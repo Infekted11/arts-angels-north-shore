@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-import {parseHTML} from 'linkedom';
+import {parseHTML, DOMParser} from 'linkedom';
 const page = await readFile(new URL('../public/volunteer-opportunities/index.html', import.meta.url), 'utf8');
 const feed = await readFile(new URL('../public/calendar-feed.js', import.meta.url), 'utf8');
+const descriptionSource = await readFile(new URL('../public/event-description.js', import.meta.url), 'utf8');
 const source = await readFile(new URL('../public/volunteer.js', import.meta.url), 'utf8');
 const event = (title, description, extra = {}) => ({title, description, start:'2026-12-05T14:00:00-05:00', end:'2026-12-05T16:00:00-05:00', location:'High School', url:'https://calendar.google.com/calendar/event?eid=test', ...extra});
 async function setup(events) {
@@ -13,11 +14,12 @@ async function setup(events) {
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : ['2026-12-03T17:00:00Z'])); } }
   let tick, fail = false;
   const window = {};
-  const context = vm.createContext({document, window, Date:Clock, Intl, URL, AbortSignal, setInterval(fn, ms) {assert.equal(ms,30000); tick=fn;}, clearInterval(){}, fetch:async () => {
+  const context = vm.createContext({document, window, DOMParser, Date:Clock, Intl, URL, AbortSignal, setInterval(fn, ms) {assert.equal(ms,30000); tick=fn;}, clearInterval(){}, fetch:async () => {
     if (fail) throw Error('offline');
     return {ok:true, json:async()=>({events,rangeStart:'2026-01-01',rangeEnd:'2028-01-01',updatedAt:'2026-12-03T17:00:00Z'})};
   }});
   vm.runInContext(feed, context);
+  vm.runInContext(descriptionSource, context);
   vm.runInContext(source, context);
   await new Promise(resolve => setImmediate(resolve));
   return {document, refresh:()=>tick(), offline:()=>{fail=true;}};

@@ -37,7 +37,8 @@
       link.rel = 'noopener';
       link.target = '_blank';
       body.append(link);
-    } else body.append(document.createTextNode(value));
+    } else if (value.nodeType) body.append(value);
+    else body.append(document.createTextNode(value));
     field.append(icon, body);
     fields.append(field);
   }
@@ -84,8 +85,10 @@
       row('date', 'Date', date);
       row('time', 'Time', time);
       row('location', 'Location', clean(event.location));
-      row('description', 'Description', clean(event.description));
-      row('link', 'Event link', safeURL(event.url));
+      const description = make('div', '');
+      const tokens = window.artsEventDescription.render(description, event);
+      if (tokens.length) row('description', 'Description', description);
+      if (!tokens.some(token => token.url === event.url)) row('link', 'Event link', safeURL(event.url));
       if (!dialog.open) dialog.showModal();
       fields.scrollTop = 0;
       close.focus();

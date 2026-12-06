@@ -20,20 +20,9 @@
       article.append(make('h2', 'wp-block-heading', event.title));
       article.append(make('p', 'volunteer-date', window.artsCalendarFeed.when(event)));
       if (event.location) article.append(make('p', 'volunteer-location', event.location));
-      if (event.description) {
-        const description = make('p', 'volunteer-description', '');
-        // Keep calendar text safe while making signup URLs usable.
-        for (const part of event.description.split(/(https?:\/\/[^\s<>]+)/g)) {
-          if (/^https?:\/\//.test(part)) {
-            const link = make('a', '', part);
-            link.href = part;
-            link.rel = 'noopener';
-            link.target = '_blank';
-            description.append(link);
-          } else description.append(document.createTextNode(part));
-        }
-        article.append(description);
-      }
+      const description = make('div', 'volunteer-description', '');
+      const tokens = window.artsEventDescription.render(description, event);
+      if (tokens.length) article.append(description);
       if (typeof event.url === 'string' && event.url.startsWith('https://calendar.google.com/')) {
         const link = make('a', 'volunteer-calendar-link', 'View in Google Calendar ↗');
         link.href = event.url;

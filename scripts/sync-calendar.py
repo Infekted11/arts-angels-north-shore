@@ -3,7 +3,9 @@ import argparse
 import base64
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
+from html import unescape
 import json
+import re
 from pathlib import Path
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -27,8 +29,12 @@ class PlainText(HTMLParser):
             self.parts.append('\n')
 
 def plain_text(value):
+    value = str(value)
+    if not re.search(r'<\/?[a-z][^>]*>|<!--', value, re.I):
+        return re.sub(r'&(?:#[0-9]+|#x[\da-f]+|[a-z][a-z\d]*);', lambda match: unescape(match[0]), value, flags=re.I).strip()
     parser = PlainText()
-    parser.feed(str(value))
+    parser.feed(value)
+    parser.close()
     return ''.join(parser.parts).strip()
 
 def normalize(raw, now=None):
@@ -70,6 +76,7 @@ def normalize(raw, now=None):
             'start': local(begins), 'end': local(ends), 'allDay': all_day,
             'location': str(item.get('LOCATION', '')),
             'description': plain_text(item.get('DESCRIPTION', '')),
+            'descriptionSource': str(item.get('DESCRIPTION', '')),
             'url': 'https://calendar.google.com/calendar/event?' + urlencode({'eid': eid, 'ctz': TIMEZONE}),
         })
     events.sort(key=lambda event: (event['start'], event['title']))

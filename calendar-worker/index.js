@@ -32,7 +32,7 @@ export function normalize(raw, now = new Date()) {
       let eid = event.uid.replace(/@google.com$/, '');
       if (recurrence) eid += '_' + (recurrence.isDate ? recurrence.toICALString() : recurrence.convertToZone(ICAL.Timezone.utcTimezone).toICALString());
       const encoded = btoa(`${eid} ${ID.replace('@group.calendar.google.com','@g')}`).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-      events.push({id: event.uid+'/'+begins, title: item.summary || 'Untitled event', start: begins, end: ends, allDay: start.isDate, location: item.location || '', description: plain(item.description), url: `https://calendar.google.com/calendar/event?eid=${encoded}&ctz=${ZONE}`});
+      events.push({id: event.uid+'/'+begins, title: item.summary || 'Untitled event', start: begins, end: ends, allDay: start.isDate, location: item.location || '', description: plain(item.description), descriptionSource: String(item.description || ''), url: `https://calendar.google.com/calendar/event?eid=${encoded}&ctz=${ZONE}`});
     };
     if (event.isRecurring()) {
       const iterator = event.iterator();

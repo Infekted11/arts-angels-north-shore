@@ -1,0 +1,4 @@
+.event-description{white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.6;text-align:left}
+.event-description .event-description-link{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;margin:6px 8px 6px 0;padding:9px 16px;border:1px solid #111;border-radius:6px;background:#111;color:#fff;font:600 16px/1.4 var(--wp--preset--font-family--work-sans,'Work Sans',sans-serif);white-space:normal;text-align:center;text-decoration:none;overflow-wrap:anywhere}
+.event-description .event-description-link:hover{background:#333}
+.event-description .event-description-link:focus-visible{outline:2px solid #111;outline-offset:3px}

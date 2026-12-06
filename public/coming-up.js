@@ -33,6 +33,8 @@
       card.append(make('h3', 'wp-block-heading', event.title));
       card.append(make('p', 'coming-up-date', feed.when(event)));
       if (event.location) card.append(make('p', 'coming-up-location', event.location));
+      const descriptionLinks = make('div', 'coming-up-description-links', '');
+      if (window.artsEventDescription.render(descriptionLinks, event, {linksOnly:true}).length) card.append(descriptionLinks);
       const action = make(event.volunteer ? 'a' : 'button', 'coming-up-action', event.volunteer ? 'Volunteer' : 'See details');
       // A tagged event has an existing volunteer listing; never guess a signup URL.
       if (event.volunteer) {

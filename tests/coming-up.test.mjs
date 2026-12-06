@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-import {parseHTML} from 'linkedom';
+import {parseHTML, DOMParser} from 'linkedom';
 
 const page = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
 const feed = await readFile(new URL('../public/calendar-feed.js', import.meta.url), 'utf8');
 const source = await readFile(new URL('../public/coming-up.js', import.meta.url), 'utf8');
+const descriptionSource = await readFile(new URL('../public/event-description.js', import.meta.url), 'utf8');
 const event = (title, start, extra = {}) => ({title, start, description:'', ...extra});
 async function setup(events, mode = 'live') {
   const {document} = parseHTML(page);
@@ -15,12 +16,13 @@ async function setup(events, mode = 'live') {
   let tick;
   let opened;
   const window = {matchMedia:()=>({matches:false,addEventListener(){}}), artsEventDetails:{isOpen:()=>false,open(event,trigger){opened={event,trigger};}}};
-  const context = vm.createContext({document, window, URL, Intl, AbortSignal, Date:Clock,
+  const context = vm.createContext({document, window, DOMParser, URL, Intl, AbortSignal, Date:Clock,
     setInterval(fn) {tick = fn;}, clearInterval() {}, fetch:async url => {
       if (mode === 'offline' || (mode === 'saved' && String(url).includes('workers.dev'))) throw Error('offline');
       return {ok:true, json:async()=>({events,rangeStart:'2025-01-01',rangeEnd:'2029-01-01',updatedAt:'2026-12-04T17:00:00Z'})};
     }});
   vm.runInContext(feed, context);
+  vm.runInContext(descriptionSource, context);
   vm.runInContext(source, context);
   await new Promise(resolve => setImmediate(resolve));
   return {document, window, tick, get opened() {return opened;}, offline() {mode = 'offline';}, live() {mode = 'live';}};

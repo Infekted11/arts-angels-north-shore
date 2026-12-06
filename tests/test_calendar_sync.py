@@ -10,6 +10,10 @@ sync = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sync)
 
 class CalendarSyncTests(unittest.TestCase):
+    def test_plain_description_keeps_query_strings(self):
+        value = 'Livestream: https://example.com/watch?x=1&copy=2&index=4#live'
+        self.assertEqual(sync.plain_text(value), value)
+        self.assertEqual(sync.plain_text(value.replace('&', '&amp;')), value)
     def test_recurrence_exception_timezone_and_cancellation(self):
         feed = b'''BEGIN:VCALENDAR\r
 VERSION:2.0\r
@@ -55,6 +59,14 @@ END:VCALENDAR\r
         eid = parse_qs(urlsplit(event['url']).query)['eid'][0]
         decoded = base64.urlsafe_b64decode(eid + '=' * (-len(eid) % 4)).decode()
         self.assertTrue(decoded.startswith('allday '), decoded)
+
+    def test_labeled_description_source_preserves_destination_and_metadata(self):
+        html = 'Meeting<br><a href="https://example.com/watch?x=1&amp;y=2#live">Watch concert</a><br>[volunteer]'
+        raw = ('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:links@google.com\r\nDTSTART:20261208T190000Z\r\nDESCRIPTION:' + html + '\r\nEND:VEVENT\r\nEND:VCALENDAR').encode()
+        event = sync.normalize(raw, datetime(2026,12,5,tzinfo=timezone.utc))['events'][0]
+        self.assertEqual(event['descriptionSource'], html)
+        self.assertIn('Watch concert', event['description'])
+        self.assertTrue(event['description'].endswith('[volunteer]'))
 
 if __name__ == '__main__':
     unittest.main()
