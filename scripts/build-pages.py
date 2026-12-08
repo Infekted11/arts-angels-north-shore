@@ -42,6 +42,16 @@ for path in output.rglob('*'):
     if path.suffix not in {'.html', '.css'}:
         continue
     content = path.read_text()
+    # Add analytics after page generation so new articles and galleries inherit it.
+    # The private editor must never load the tracking script.
+    if path.suffix == '.html' and 'editor' not in path.relative_to(output).parts:
+        content = content.replace('</head>', '<script defer src="/analytics.js"></script></head>')
+        content = content.replace(
+            '<p class="wp-block-paragraph">Our website may use cookies or similar technologies to improve user experience and understand how visitors use our website.</p>\n'
+            '<p class="wp-block-paragraph">These tools help us improve the website but do not identify individual visitors unless information is voluntarily provided.</p>',
+            '<p class="wp-block-paragraph">We use Microsoft Clarity to understand how visitors use our website through page views, clicks, scrolling, heatmaps, and session replays. Clarity uses cookies and similar technologies, and website usage data is collected by Arts Angels and Microsoft to help improve the site.</p>\n'
+            '<p class="wp-block-paragraph">For details about how Microsoft collects and uses this data, see the <a href="https://www.microsoft.com/privacy/privacystatement">Microsoft Privacy Statement</a>.</p>'
+        )
     # Version mutable root-level assets so browser/CDN caches cannot mix releases.
     if path.suffix == '.html':
         def version_asset(match):
