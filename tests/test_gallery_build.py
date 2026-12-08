@@ -17,7 +17,7 @@ class GalleryBuildTests(unittest.TestCase):
         (self.root/'gallery').mkdir()
         (self.root/'assets').mkdir()
         (self.root/'assets/photo.jpg').write_bytes(b'photo')
-        (self.root/'gallery/index.html').write_text('<html><body><div class="gallery-grid"></div></body></html>')
+        (self.root/'gallery/index.html').write_text('<html><body><header class="gallery-heading"><h1>Gallery</h1><p>Gallery description</p></header><div class="gallery-grid"></div></body></html>')
         self.photo = {'id': 'photo', 'src': '/assets/photo.jpg', 'alt': 'Concert <photo> & friends'}
 
     def write(self, photos):
@@ -84,7 +84,11 @@ class GalleryBuildTests(unittest.TestCase):
         build_gallery(self.root)
         soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
         self.assertEqual([i['data-category'] for i in soup.select('.gallery-grid img')], ['Music', 'Music > </script>Evening'])
-        self.assertIsNotNone(soup.select_one('.gallery-search-open'))
+        search = soup.select_one('.gallery-heading .gallery-search-open')
+        self.assertEqual(search['aria-label'], 'Search gallery')
+        self.assertEqual(search.get_text(strip=True), '')
+        self.assertIsNotNone(search.select_one('svg[aria-hidden="true"]'))
+        self.assertIsNone(soup.select_one('[data-gallery-navigation] .gallery-search-open'))
         self.assertFalse(soup.select('.gallery-choices, .gallery-event-links'))
         data = json.loads(soup.select_one('#gallery-view-data').string)
         self.assertEqual(data[1]['parentId'], 'music')

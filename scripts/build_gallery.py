@@ -81,7 +81,7 @@ def build_gallery(output):
     if first:
         first['loading'] = 'eager'
     # Render navigation from the published catalog only. Drafts are never read.
-    for old in soup.select('[data-gallery-navigation], #gallery-view-data, script[data-gallery-script]'):
+    for old in soup.select('[data-gallery-navigation], #gallery-view-data, script[data-gallery-script], .gallery-heading .gallery-search-open'):
         old.decompose()
     navigation = soup.new_tag('div', attrs={'data-gallery-navigation': ''})
     crumb = soup.new_tag('nav', attrs={'class': 'gallery-breadcrumbs', 'aria-label': 'Gallery breadcrumb'})
@@ -91,9 +91,12 @@ def build_gallery(output):
     current = soup.new_tag('span', attrs={'data-gallery-current': '', 'aria-current': 'page'})
     crumb.append(current)
     navigation.append(crumb)
-    search = soup.new_tag('button', type='button', attrs={'class': 'gallery-search-open', 'aria-haspopup': 'dialog'})
-    search.string = 'Search gallery'
-    navigation.append(search)
+    search = soup.new_tag('button', type='button', attrs={'class': 'gallery-search-open', 'aria-haspopup': 'dialog', 'aria-label': 'Search gallery', 'title': 'Search gallery'})
+    icon = soup.new_tag('svg', attrs={'viewBox': '0 0 24 24', 'width': '26', 'height': '26', 'fill': 'none', 'stroke': 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'aria-hidden': 'true'})
+    icon.append(soup.new_tag('circle', attrs={'cx': '10.5', 'cy': '10.5', 'r': '6.5'}))
+    icon.append(soup.new_tag('path', attrs={'d': 'm16 16 4.5 4.5'}))
+    search.append(icon)
+    soup.select_one('.gallery-heading h1').insert_after(search)
     status = soup.new_tag('p', attrs={'class': 'gallery-view-status', 'role': 'status'})
     navigation.append(status)
     collection.insert_before(navigation)

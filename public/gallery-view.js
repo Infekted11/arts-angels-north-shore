@@ -6,7 +6,7 @@
   const navigation = document.querySelector('[data-gallery-navigation]');
   const current = navigation.querySelector('[data-gallery-current]');
   const status = navigation.querySelector('.gallery-view-status');
-  const open = navigation.querySelector('.gallery-search-open');
+  const open = document.querySelector('.gallery-search-open');
   const uncategorized = {id:'uncategorized',name:'Uncategorized',uncategorized:true};
   const choices = [...categories].reverse();
   if (!categories.some(category => category.id === uncategorized.id) && grid.querySelector('figure[data-category-id=""]')) choices.push(uncategorized);
