@@ -36,12 +36,13 @@
 .image-preview-close:hover { background: #000c; }
 .image-preview-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .image-preview-with-details { border-radius: 0; }
-.image-preview-with-details img { margin: 0 auto; max-height: calc(90vh - 180px); max-height: calc(90dvh - 180px); }
+.image-preview-with-details img { margin: 0 auto; max-height: 60vh; max-height: 60dvh; }
 .image-preview-details {
   box-sizing: border-box;
   margin-top: 12px;
   padding: 18px 22px;
-  max-height: 156px;
+  max-height: calc(30vh - 12px);
+  max-height: calc(30dvh - 12px);
   overflow: auto;
   border-radius: 14px;
   background: #fff;
@@ -196,3 +197,6 @@
 html.has-modal-open .back-to-top { display: none; }
 
 :where(main [id], main[id]) { scroll-margin-top: 24px; }
+
+.image-preview-events { display: grid; gap: 8px; margin-top: 12px; font-size: 14px; }
+.image-preview-events a { color: #333; overflow-wrap: anywhere; text-underline-offset: 3px; }

@@ -162,3 +162,41 @@ test('a rejected deployment does not lose published gallery changes and exposes 
     await gallery.publish();assert(server.github.files().has(GALLERY_PATH));assert.match(backend.deploymentWarning,/Changes are saved.*403/);
   }finally{globalThis.fetch=original;}
 });
+
+test('one-level subcategories and exact-event associations validate on both sides of publication',()=>{
+  const categories=[{id:'parent',name:'Music',eventKeys:['matinee_key','evening_key']},{id:'child',parentId:'parent',name:'Winter',eventKeys:['evening_key']},{id:'other',name:'Theater'},{id:'sibling',parentId:'other',name:'Winter'}];
+  const value={version:1,categories,photos:[{id:'a',src:'/assets/photo.jpg',alt:'Parent photo',categoryId:'parent'},{id:'b',src:'/assets/photo.jpg',alt:'Child photo',categoryId:'child'}]};
+  const check=value=>validateChanges([{path:GALLERY_PATH,content:Buffer.from(JSON.stringify(value)).toString('base64')}],{[GALLERY_PATH]:null});
+  assert.doesNotThrow(()=>validateGallery(value));assert.doesNotThrow(()=>check(value));
+  assert.throws(()=>deleteGalleryCategory(value,'parent'),/subcategory/);
+  for (const bad of [
+    [...categories,{id:'grandchild',name:'Too deep',parentId:'child'}],
+    [...categories,{id:'orphan',name:'Orphan',parentId:'missing'}],
+    [...categories,{id:'cycle',name:'Cycle',parentId:'cycle'}],
+    categories.map(c=>c.id==='parent'?{...c,eventKeys:['same','same']}:c),
+    categories.map(c=>c.id==='parent'?{...c,eventKeys:['https://evil.example/']}:c),
+    categories.map(c=>c.id==='child'?{...c,parentId:null}:c),
+  ]) {
+    assert.throws(()=>validateGallery({...value,categories:bad}));
+    assert.throws(()=>check({...value,categories:bad}));
+  }
+});
+
+test('subcategory and event edits stay private across draft saves, reopen, publish and unlink',async()=>{
+  const key=await deriveKey('nested test',{name:'PBKDF2',iterations:600000,salt:toBase64(new Uint8Array(32))});
+  const server=await mockWorker([]),original=globalThis.fetch;globalThis.fetch=server.fetcher;
+  try{
+    const backend=new GitHubPosts({key,seed:[],clean:x=>x});await backend.connect(server.session);
+    const gallery=new GitHubGallery(backend);await gallery.open();
+    const categories=[{id:'parent',name:'Concerts',eventKeys:['first_occurrence']},{id:'child',name:'Evening',parentId:'parent',eventKeys:['second_occurrence']}];
+    await gallery.save({version:1,categories,photos:[{...photo,categoryId:'child'}]});
+    assert(!server.github.files().has(GALLERY_PATH));assert.equal(server.github.dispatches||0,0);
+    const reopened=new GitHubGallery(backend);assert.deepEqual((await reopened.open()).categories,categories);
+    const live=await reopened.publish();assert.deepEqual(live.categories,categories);
+    await reopened.save({...live,categories:categories.map(c=>({...c,name:c.name+' renamed',eventKeys:[]}))});
+    assert.deepEqual(JSON.parse(server.github.blobs.get(server.github.files().get(GALLERY_PATH))).categories,categories);
+    await reopened.publish();
+    const unlinked=JSON.parse(server.github.blobs.get(server.github.files().get(GALLERY_PATH)));
+    assert(unlinked.categories.every(c=>c.eventKeys.length===0));assert.equal(unlinked.categories[1].id,'child');
+  }finally{globalThis.fetch=original;}
+});

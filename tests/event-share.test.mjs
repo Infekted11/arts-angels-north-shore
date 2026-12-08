@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 import {parseHTML} from 'linkedom';
 import {normalize} from '../calendar-worker/index.js';
+import {galleryEventKey} from '../public/gallery-model.js';
 const source=await readFile(new URL('../public/event-details.js',import.meta.url),'utf8');
 function sharing(src) {
   const {document}=parseHTML('<html></html>');
@@ -19,6 +20,8 @@ test('share links use public occurrence IDs and survive moved recurring occurren
   assert.notEqual(api.shareURL(original[0]),api.shareURL(original[1]));
   assert.notEqual(original[1].id,moved[1].id);
   assert.equal(api.shareURL(original[1]),api.shareURL(moved[1]));
+  assert.equal(galleryEventKey(original[1]),galleryEventKey(moved[1]));
+  assert.equal(galleryEventKey(original[1]),api.eventKey(original[1]));
   const url=new URL(api.shareURL(original[0]));
   assert.equal(url.origin,'http://localhost:4173');
   assert.equal(url.pathname,'/arts-angels-north-shore/calendar/');

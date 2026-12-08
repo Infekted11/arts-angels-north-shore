@@ -1,7 +1,10 @@
 """Render published gallery photos. Private gallery drafts are never read."""
 import json
 import re
+from urllib.parse import urlparse, parse_qs, quote
 from pathlib import Path
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 from gallery_images import image_attributes
 
@@ -21,12 +24,27 @@ def build_gallery(output):
         raise ValueError('Invalid gallery categories')
     category_ids, names = set(), set()
     for category in categories:
-        identity, name = category.get('id'), category.get('name')
-        if not isinstance(identity, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', identity) or identity in category_ids or not isinstance(name, str) or not name.strip() or len(name) > 80 or name.strip().lower() in names:
+        if not isinstance(category, dict) or ('parentId' in category and not isinstance(category['parentId'], str)):
             raise ValueError('Invalid gallery category')
+        identity, name = category.get('id'), category.get('name')
+        scope = (category.get('parentId'), name.strip().lower() if isinstance(name, str) else '')
+        if not isinstance(identity, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', identity) or identity in category_ids or not isinstance(name, str) or not name.strip() or len(name) > 80 or scope in names:
+            raise ValueError('Invalid gallery category')
+        keys = category.get('eventKeys', [])
+        if not isinstance(keys, list) or len(keys) > 100 or any(not isinstance(key, str) or not re.fullmatch(r'[\w-]{1,2048}', key, re.ASCII) for key in keys) or len(set(keys)) != len(keys):
+            raise ValueError('Invalid calendar event association')
         category_ids.add(identity)
-        names.add(name.strip().lower())
-    category_names = {category['id']: category['name'] for category in categories}
+        names.add(scope)
+    by_id = {category['id']: category for category in categories}
+    for category in categories:
+        if 'parentId' in category:
+            parent = by_id.get(category['parentId'])
+            if not parent or 'parentId' in parent or parent is category:
+                raise ValueError('Subcategories must belong to a top-level category')
+    def label(category):
+        parent = by_id.get(category.get('parentId'))
+        return (parent['name']+' > ' if parent else '')+category['name']
+    category_names = {category['id']: label(category) for category in categories}
     seen = set()
     figures = []
     for index, photo in enumerate(value['photos']):
@@ -40,11 +58,16 @@ def build_gallery(output):
             raise ValueError('Invalid gallery photo description')
         if 'categoryId' in photo and photo['categoryId'] not in category_ids:
             raise ValueError('Gallery photo refers to a missing category')
-        figure = soup.new_tag('figure', attrs={'class': 'tiled-gallery__item'})
+        figure = soup.new_tag('figure', attrs={'class': 'tiled-gallery__item', 'data-category-id': photo.get('categoryId', '')})
         figure.append(soup.new_tag('img', alt=alt, loading='lazy', decoding='async', role='button', tabindex='0', attrs={**image_attributes(output, src), 'data-category': category_names.get(photo.get('categoryId'), 'Uncategorized'), 'aria-haspopup': 'dialog', 'aria-label': 'Enlarge photo: '+alt}))
         figures.append((photo.get('categoryId'), figure))
     # Newest categories appear first; existing unassigned photos stay visible.
-    groups = [category['id'] for category in reversed(categories)] + [None]
+    groups = []
+    for category in reversed(categories):
+        if 'parentId' not in category:
+            groups.append(category['id'])
+            groups.extend(child['id'] for child in reversed(categories) if child.get('parentId') == category['id'])
+    groups.append(None)
     for identity in groups:
         for category_id, figure in figures:
             if category_id == identity:
@@ -57,4 +80,54 @@ def build_gallery(output):
     first = collection.select_one('img')
     if first:
         first['loading'] = 'eager'
+    # Render navigation from the published catalog only. Drafts are never read.
+    for old in soup.select('[data-gallery-navigation], #gallery-view-data, script[data-gallery-script]'):
+        old.decompose()
+    navigation = soup.new_tag('div', attrs={'data-gallery-navigation': ''})
+    crumb = soup.new_tag('nav', attrs={'class': 'gallery-breadcrumbs', 'aria-label': 'Gallery breadcrumb'})
+    back = soup.new_tag('a', href='./')
+    back.string = 'All photos'
+    crumb.append(back)
+    current = soup.new_tag('span', attrs={'data-gallery-current': '', 'aria-current': 'page'})
+    crumb.append(current)
+    navigation.append(crumb)
+    search = soup.new_tag('button', type='button', attrs={'class': 'gallery-search-open', 'aria-haspopup': 'dialog'})
+    search.string = 'Search gallery'
+    navigation.append(search)
+    status = soup.new_tag('p', attrs={'class': 'gallery-view-status', 'role': 'status'})
+    navigation.append(status)
+    collection.insert_before(navigation)
+    available = {}
+    calendar_file = output/'calendar-events.json'
+    if calendar_file.is_file():
+        for event in json.loads(calendar_file.read_text()).get('events', []):
+            url = urlparse(event.get('url', ''))
+            key = parse_qs(url.query).get('eid', [''])[0]
+            if url.netloc == 'calendar.google.com' and re.fullmatch(r'[\w-]{1,2048}', key, re.ASCII):
+                available[key] = event
+    def event_label(event):
+        start = event.get('start', '')
+        if len(start) == 10 or event.get('allDay'):
+            when = start[:10]+' · All day'
+        else:
+            try:
+                when = datetime.fromisoformat(start).astimezone(ZoneInfo('America/New_York')).strftime('%b %d, %Y · %I:%M %p Eastern')
+            except ValueError:
+                when = start
+        return event.get('title', 'View event')+' · '+when
+    views, destinations = [], []
+    for category in categories:
+        included = {category['id']} | {child['id'] for child in categories if child.get('parentId') == category['id']}
+        has_photos = any(photo.get('categoryId') in included for photo in value['photos'])
+        links = [{'href': '../calendar/?event='+quote(key, safe=''), 'name': event_label(available[key])} for key in category.get('eventKeys', []) if key in available]
+        views.append({'id': category['id'], 'name': category['name'], 'parentId': category.get('parentId'), 'eventLinks': links})
+        if has_photos:
+            destinations.append({'id': category['id'], 'name': label(category), 'href': 'gallery/#gallery-category-'+category['id'], 'eventKeys': category.get('eventKeys', [])})
+    # Relative paths in JSON resolve from site root, including Pages subpaths.
+    (output/'gallery/links.json').write_text(json.dumps({'version': 1, 'destinations': destinations}, ensure_ascii=False))
+    data = soup.new_tag('script', type='application/json', id='gallery-view-data')
+    data.string = json.dumps(views, ensure_ascii=False).replace('<', '\\u003c')
+    collection.insert_after(data)
+    script = soup.new_tag('script', src='/gallery-view.js', defer='', attrs={'data-gallery-script': ''})
+    data.insert_after(script)
     page.write_text(str(soup))

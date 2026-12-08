@@ -1,3 +1,4 @@
+import {validateGalleryCategories} from '../public/gallery-model.js';
 import {GALLERY_PHOTO_BYTES,GALLERY_MEDIA_PATH,GALLERY_IMAGE_PATH} from '../editor/gallery-limits.js';
 import {galleryUploadStream,preparedGalleryUploadStream} from './gallery-upload.js';
 const REPO='Infekted11/arts-angels-north-shore',BRANCH='main';
@@ -52,12 +53,7 @@ export function validateChanges(changes,expected){
         if(value.version!==1||typeof value.iv!=='string'||unbase64(value.iv).length!==12||typeof value.data!=='string'||value.data.length<24||!/^[A-Za-z0-9+/]+={0,2}$/.test(value.data))throw new Error('Drafts must be encrypted.');
       }else if(change.path==='public/gallery/photos.json'){
         if(value?.version!==1||!Array.isArray(value.photos)||value.photos.length>200)throw new Error('Invalid gallery.');
-        const categories=value.categories??[],categoryIds=new Set(),categoryNames=new Set();
-        if(!Array.isArray(categories)||categories.length>100)throw new Error('Invalid gallery categories.');
-        for(const category of categories){
-          if(!category||typeof category.id!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(category.id)||categoryIds.has(category.id)||typeof category.name!=='string'||!category.name.trim()||category.name.length>80||categoryNames.has(category.name.trim().toLowerCase()))throw new Error('Invalid gallery category.');
-          categoryIds.add(category.id);categoryNames.add(category.name.trim().toLowerCase());
-        }
+        const categories=validateGalleryCategories(value.categories),categoryIds=new Set(categories.map(category=>category.id));
         const ids=new Set();
         for(const photo of value.photos){
           if(!photo||typeof photo.id!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(photo.id)||ids.has(photo.id)||typeof photo.alt!=='string'||!photo.alt.trim()||photo.alt.length>500||typeof photo.src!=='string'||!/^\/(?:assets\/[A-Za-z0-9_-]+|uploads\/gallery\/[a-f0-9-]{36})\.(?:png|jpe?g|gif|webp)$/.test(photo.src))throw new Error('Invalid gallery photo.');

@@ -1,3 +1,4 @@
+import {validateGalleryCategories, galleryCategoryLabel, galleryEventKey} from '../public/gallery-model.js';
 import {encrypt, decrypt, toBase64, fromBase64} from '../public/editor-crypto.js';
 
 import {GALLERY_PHOTO_BYTES,GALLERY_BATCH_BYTES,GALLERY_BATCH_COUNT,GALLERY_PART_BYTES,GALLERY_MEDIA_PATH} from './gallery-limits.js';
@@ -11,13 +12,8 @@ const localImage = /^\/(?:assets\/[A-Za-z0-9_-]+|uploads\/gallery\/[a-f0-9-]{36}
 
 export function validateGallery(value, draft = false) {
   if (value?.version !== 1 || !Array.isArray(value.photos) || value.photos.length > 200) throw new Error('Invalid gallery.');
-  const categories = value.categories ?? [];
-  if (!Array.isArray(categories) || categories.length > 100) throw new Error('Use up to 100 gallery categories.');
-  const categoryIds = new Set(), names = new Set();
-  for (const category of categories) {
-    if (!category || typeof category.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(category.id) || categoryIds.has(category.id) || typeof category.name !== 'string' || !category.name.trim() || category.name.length > 80 || names.has(category.name.trim().toLowerCase())) throw new Error('Each category needs a unique name of 80 characters or fewer.');
-    categoryIds.add(category.id); names.add(category.name.trim().toLowerCase());
-  }
+  const categories = validateGalleryCategories(value.categories);
+  const categoryIds = new Set(categories.map(category => category.id));
   const ids = new Set();
   let pending = 0, bytes = 0;
   for (const photo of value.photos) {
@@ -41,12 +37,13 @@ export function validateGallery(value, draft = false) {
   return {...value, categories};
 }
 
-export function addGalleryCategory(value, name) {
-  const next = {...value, categories: [...(value.categories ?? []), {id: crypto.randomUUID(), name: name.trim()}]};
+export function addGalleryCategory(value, name, parentId) {
+  const next = {...value, categories: [...(value.categories ?? []), {id: crypto.randomUUID(), name: name.trim(), ...(parentId ? {parentId} : {})}]};
   return validateGallery(next, true);
 }
 
 export function deleteGalleryCategory(value, id) {
+  if (value.categories?.some(category => category.parentId === id)) throw new Error('Remove every subcategory before deleting its parent category.');
   if (value.photos.some(photo => photo.categoryId === id)) throw new Error('Move or remove every photo in this category before deleting it.');
   return validateGallery({...value, categories: (value.categories ?? []).filter(category => category.id !== id)}, true);
 }
@@ -136,14 +133,20 @@ export function mountGalleryEditor({backend, base, task, message, onBack}) {
   section.setAttribute('aria-label', 'Edit gallery');
   section.innerHTML = `<div class="workspace-heading"><button type="button" id="gallery-back">← All posts</button><span id="gallery-state"></span></div>
     <h1>Gallery</h1><p>Upload photos and add a short description for each image.</p>
+    <div class="gallery-editor-tabs" role="tablist" aria-label="Gallery editing">
+      <button type="button" id="gallery-photos-tab" role="tab" aria-controls="gallery-photo-panel" aria-selected="true">Photos</button>
+      <button type="button" id="gallery-categories-tab" role="tab" aria-controls="gallery-category-panel" aria-selected="false" tabindex="-1">Categories</button>
+    </div>
+    <div id="gallery-category-panel" role="tabpanel" aria-labelledby="gallery-categories-tab" hidden>
     <section class="gallery-category-editor" aria-labelledby="gallery-categories-heading"><h2 id="gallery-categories-heading">Categories</h2>
-    <p class="draft-note">Newest categories appear first in the gallery. A category must be empty before you can delete it.</p>
-    <div class="gallery-category-create"><label for="gallery-category-name">New category</label><input id="gallery-category-name" maxlength="80" placeholder="Category name"><button type="button" id="gallery-category-add">Add category</button></div>
-    <ul id="gallery-categories"></ul></section>
+    <p class="draft-note">Newest categories appear first in the gallery. Create optional subcategories and link photos to specific calendar events. A category must be empty before you can delete it.</p>
+    <div class="gallery-category-create"><label for="gallery-category-name">New category</label><input id="gallery-category-name" maxlength="80" placeholder="Category name"><label for="gallery-category-parent">Inside</label><select id="gallery-category-parent"><option value="">Top level</option></select><button type="button" id="gallery-category-add">Add category</button></div>
+    <ul id="gallery-categories"></ul></section></div>
+    <div id="gallery-photo-panel" role="tabpanel" aria-labelledby="gallery-photos-tab">
     <button type="button" id="gallery-upload">Upload photos</button><input type="file" id="gallery-files" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
     <p class="draft-note">PNG, JPEG, GIF or WebP. Up to 20 MB per photo and 200 MB per batch (50 new photos).</p>
     <div id="gallery-photos" class="gallery-editor-grid"></div>
-    <div class="post-actions"><button type="button" id="gallery-save">Save gallery draft</button><button type="button" id="gallery-publish" class="primary">Publish gallery</button></div>
+    </div><div class="post-actions"><button type="button" id="gallery-preview">Preview draft</button><button type="button" id="gallery-save">Save gallery draft</button><button type="button" id="gallery-publish" class="primary">Publish gallery</button></div>
     <p class="draft-note">Changes stay encrypted in drafts until you publish. The gallery updates after deployment finishes.</p>`;
   document.querySelector('#message').before(section);
   const launch = document.createElement('button');
@@ -151,23 +154,107 @@ export function mountGalleryEditor({backend, base, task, message, onBack}) {
   document.querySelector('.library-heading').append(launch);
   const $ = selector => section.querySelector(selector);
   store.onProgress = message;
-  let value = null, dirty = false;
+  let value = null, dirty = false, calendarEvents = [], calendarReady = false, calendarSubscription;
+  const calendarStatus = document.createElement('p');
+  calendarStatus.className = 'draft-note'; calendarStatus.setAttribute('role','status');
+  $('#gallery-categories').before(calendarStatus);
+  async function loadCalendar() {
+    if (section.dataset.subscribed) {calendarSubscription?.refresh(); return;}
+    calendarStatus.textContent = 'Loading calendar events…';
+    // Subscribe to the same public feed used by the calendar; never write events.
+    if (!window.artsCalendarFeed) {
+      await new Promise((resolve,reject) => {
+        const script = document.createElement('script'); script.src = new URL('calendar-feed.js',base).href;
+        script.onload = resolve; script.onerror = () => reject(new Error('Calendar events could not be loaded.')); document.head.append(script);
+      });
+    }
+    if (section.dataset.subscribed) return;
+    section.dataset.subscribed = 'true';
+    calendarSubscription = window.artsCalendarFeed.subscribe((data, saved) => {
+      calendarEvents = data.events.filter(event => galleryEventKey(event)); calendarReady = true;
+      calendarStatus.textContent = (saved ? 'Showing saved events. ' : '')+'Search by event title or date. Select each performance separately.';
+      if (value && !document.activeElement?.closest('.gallery-category-row')) renderCategories();
+    }, (error, hasData) => {
+      calendarStatus.textContent = hasData ? 'Showing saved events. Live updates are delayed.' : 'Calendar events are unavailable. Existing links are preserved; reopen the editor to retry.';
+    });
+  }
+  const tabs = [$('#gallery-photos-tab'), $('#gallery-categories-tab')];
+  function selectTab(index, focus = false) {
+    if (index === 0 && value) render();
+    tabs.forEach((tab,i) => {tab.setAttribute('aria-selected', String(i===index)); tab.tabIndex=i===index?0:-1;});
+    $('#gallery-photo-panel').hidden = index !== 0;
+    $('#gallery-category-panel').hidden = index !== 1;
+    if (focus) tabs[index].focus();
+  }
+  tabs.forEach((tab,index) => {
+    tab.addEventListener('click', () => selectTab(index));
+    tab.addEventListener('keydown', event => {
+      let next;
+      if (event.key==='ArrowRight'||event.key==='ArrowLeft') next=1-index;
+      else if(event.key==='Home') next=0;
+      else if(event.key==='End') next=1;
+      else return;
+      event.preventDefault(); selectTab(next,true);
+    });
+  });
   const edited = () => { dirty = true; $('#gallery-state').textContent = 'Unsaved changes'; };
   function renderCategories() {
+    const parentSelect = $('#gallery-category-parent'), previous = parentSelect.value;
+    parentSelect.replaceChildren(new Option('Top level',''));
+    for (const category of value.categories.filter(item=>!item.parentId)) parentSelect.append(new Option(category.name,category.id));
+    parentSelect.value = previous;
     $('#gallery-categories').replaceChildren();
-    for (const category of value.categories ?? []) {
-      const row = document.createElement('li');
+    const ordered = value.categories.filter(item=>!item.parentId).flatMap(parent=>[parent,...value.categories.filter(item=>item.parentId===parent.id)]);
+    for (const category of ordered) {
+      const row = document.createElement('li'); row.className='gallery-category-row'; row.dataset.categoryId=category.id;
+      if (category.parentId) row.classList.add('gallery-subcategory-row');
       const count = value.photos.filter(photo => photo.categoryId === category.id).length;
-      const label = document.createElement('span'); label.textContent = `${category.name} · ${count} photo${count === 1 ? '' : 's'}`;
-      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Delete category';
+      const label = document.createElement('label'); label.textContent = `${category.parentId?'Subcategory':'Category'} · ${count} photo${count === 1 ? '' : 's'}`;
+      const name = document.createElement('input'); name.value=category.name; name.maxLength=80; name.required=true;
+      name.setAttribute('aria-label',`Rename ${galleryCategoryLabel(value.categories,category)}`);
+      name.addEventListener('input',()=>{category.name=name.value; edited();});
+      // Don't rebuild on typing: preserve focus and cursor position.
+      name.addEventListener('change',()=>{try {validateGallery(value,true);} catch(error){message(error.message);}});
+      label.append(name);
+      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Delete';
       remove.setAttribute('aria-label', `Delete category: ${category.name}`);
-      remove.disabled = count > 0; remove.dataset.locked = String(count > 0);
-      if (count) remove.title = 'Move or remove every photo in this category first.';
+      const locked=count>0||value.categories.some(child=>child.parentId===category.id);
+      remove.disabled = locked; remove.dataset.locked = String(locked);
+      if (locked) remove.title = 'Move or remove every photo and subcategory first.';
       remove.addEventListener('click', () => {
         try { value = deleteGalleryCategory(value, category.id); edited(); render(); $('#gallery-category-name').focus(); }
         catch (error) { message(error.message); }
       });
-      row.append(label, remove); $('#gallery-categories').append(row);
+      const links = document.createElement('div'); links.className='gallery-event-picker';
+      const searchLabel=document.createElement('label'); searchLabel.textContent='Link calendar events (optional)';
+      const search=document.createElement('input'); search.type='search'; search.placeholder='Search event title or date';
+      search.setAttribute('aria-label',`Search events for ${galleryCategoryLabel(value.categories,category)}`); searchLabel.append(search);
+      const chosen=document.createElement('ul'), results=document.createElement('div'); results.className='gallery-event-results';
+      function eventLabel(event) {return event.title+' · '+window.artsCalendarFeed.when(event);}
+      function renderChoices() {
+        chosen.replaceChildren(); results.replaceChildren();
+        for (const key of category.eventKeys||[]) {
+          const event=calendarEvents.find(item=>galleryEventKey(item)===key);
+          const item=document.createElement('li'), text=document.createElement('span');
+          text.textContent=event ? eventLabel(event) : 'Linked event (outside the available calendar)';
+          const unlink=document.createElement('button'); unlink.type='button'; unlink.textContent='Remove link';
+          unlink.setAttribute('aria-label','Remove link: '+text.textContent);
+          unlink.addEventListener('click',()=>{category.eventKeys=category.eventKeys.filter(item=>item!==key); edited(); renderChoices(); search.focus();});
+          item.append(text,unlink); chosen.append(item);
+        }
+        const query=search.value.trim().toLowerCase();
+        if (!query) return;
+        const matches=calendarEvents.filter(event=>!(category.eventKeys||[]).includes(galleryEventKey(event)) && (eventLabel(event)+' '+event.start).toLowerCase().includes(query));
+        for (const event of matches.slice(0,30)) {
+          const button=document.createElement('button'); button.type='button'; button.textContent=eventLabel(event);
+          button.addEventListener('click',()=>{category.eventKeys=[...(category.eventKeys||[]),galleryEventKey(event)]; search.value=''; edited(); renderChoices(); search.focus();});
+          results.append(button);
+        }
+        if (!matches.length) results.textContent=calendarReady?'No matching events.':'Calendar events are loading or unavailable.';
+        else if(matches.length>30) results.append(document.createTextNode('Showing 30 events. Refine your search for more.'));
+      }
+      search.addEventListener('input',renderChoices); links.append(searchLabel,chosen,results); renderChoices();
+      row.append(label, remove, links); $('#gallery-categories').append(row);
     }
   }
   function render() {
@@ -185,7 +272,7 @@ export function mountGalleryEditor({backend, base, task, message, onBack}) {
       const categoryLabel = document.createElement('label'); categoryLabel.htmlFor = `gallery-category-${photo.id}`; categoryLabel.textContent = 'Category';
       const categorySelect = document.createElement('select'); categorySelect.id = categoryLabel.htmlFor;
       for (const category of [{id: '', name: 'Uncategorized'}, ...(value.categories ?? [])]) {
-        const option = document.createElement('option'); option.value = category.id; option.textContent = category.name; categorySelect.append(option);
+        const option = document.createElement('option'); option.value = category.id; option.textContent = category.id ? galleryCategoryLabel(value.categories,category) : category.name; categorySelect.append(option);
       }
       categorySelect.value = photo.categoryId ?? '';
       categorySelect.addEventListener('change', () => { if (categorySelect.value) photo.categoryId = categorySelect.value; else delete photo.categoryId; edited(); renderCategories(); });
@@ -194,19 +281,19 @@ export function mountGalleryEditor({backend, base, task, message, onBack}) {
     if (!value.photos.length) $('#gallery-photos').textContent = 'No photos yet. Upload photos to start your gallery.';
   }
   async function save() {
-    for (const input of section.querySelectorAll('input[required]')) if (!input.reportValidity()) throw new Error('Add a description for each photo.');
+    validateGallery(value,true);
     value = await store.save(value); render(); dirty = false; $('#gallery-state').textContent = 'Saved in drafts'; message('Gallery draft saved.');
   }
   launch.addEventListener('click', () => task(async () => {
     value = await store.open(); dirty = false; render();
     document.querySelector('#library').hidden = true;
     document.querySelector('#workspace').hidden = true;
-    section.hidden = false; $('#gallery-state').textContent = 'Changes stay private until published'; $('#gallery-upload').focus();
+    section.hidden = false; loadCalendar().catch(error=>{calendarStatus.textContent=error.message;}); $('#gallery-state').textContent = 'Changes stay private until published'; tabs.find(tab=>tab.getAttribute('aria-selected')==='true').focus();
   }));
   $('#gallery-back').addEventListener('click', () => task(async () => { if (dirty) await save(); await onBack(); launch.focus(); }));
   $('#gallery-upload').addEventListener('click', () => $('#gallery-files').click());
   function addCategory() {
-    try { value = addGalleryCategory(value, $('#gallery-category-name').value); $('#gallery-category-name').value = ''; edited(); render(); $('#gallery-category-name').focus(); }
+    try { value = addGalleryCategory(value, $('#gallery-category-name').value, $('#gallery-category-parent').value); $('#gallery-category-name').value = ''; edited(); render(); $('#gallery-category-name').focus(); }
     catch (error) { message(error.message); }
   }
   $('#gallery-category-add').addEventListener('click', addCategory);
@@ -225,6 +312,29 @@ export function mountGalleryEditor({backend, base, task, message, onBack}) {
     if (!additions.length) return;
     const next = {...value, photos: [...value.photos, ...additions]}; validateGallery(next, true);
     value = next; edited(); render(); message('Photos added to this draft. Publish gallery when ready.');
+  }));
+  $('#gallery-preview').addEventListener('click', () => task(async () => {
+    validateGallery(value,true);
+    const dialog=document.createElement('dialog'); dialog.className='gallery-draft-preview'; dialog.setAttribute('aria-label','Private gallery draft preview');
+    const close=document.createElement('button'); close.type='button'; close.textContent='Close preview'; close.addEventListener('click',()=>dialog.close());
+    const note=document.createElement('p'); note.textContent='Private draft preview — visible only in this editor.';
+    const select=document.createElement('select'); select.setAttribute('aria-label','Preview category'); select.append(new Option('All photos',''));
+    for (const category of value.categories) select.append(new Option(galleryCategoryLabel(value.categories,category),category.id));
+    const grid=document.createElement('div'); grid.className='gallery-editor-grid';
+    async function preview() {
+      const selected=select.value; grid.replaceChildren();
+      for(const photo of value.photos) {
+        const category=value.categories.find(item=>item.id===photo.categoryId);
+        if(selected&&category?.id!==selected&&category?.parentId!==selected)continue;
+        const figure=document.createElement('figure'),img=document.createElement('img'),caption=document.createElement('figcaption');
+        img.alt=photo.alt; img.loading='lazy'; caption.textContent=photo.alt+' · '+(category?galleryCategoryLabel(value.categories,category):'Uncategorized');
+        figure.append(img,caption); grid.append(figure);
+        store.preview(photo,base).then(src=>{img.src=src;}).catch(error=>message(error.message));
+      }
+      if(!grid.childElementCount)grid.textContent='No photos in this view yet.';
+    }
+    select.addEventListener('change',preview); dialog.append(close,note,select,grid); document.body.append(dialog);
+    dialog.addEventListener('close',()=>{dialog.remove();$('#gallery-preview').focus();}); dialog.showModal(); preview();
   }));
   $('#gallery-save').addEventListener('click', () => task(save));
   $('#gallery-publish').addEventListener('click', () => task(async () => {

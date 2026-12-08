@@ -24,3 +24,7 @@
 
 .event-details[data-status="Canceled"]{background:#fce4e4}
 .event-details[data-status="Postponed"]{background:#fff4cc}
+.event-gallery-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.event-gallery-link { padding: 10px 16px; border-radius: 8px; background: #222; color: #fff; text-decoration: none; }
+.event-gallery-link:hover { background: #444; color: #fff; }
+.event-gallery-link { max-width: 100%; overflow-wrap: anywhere; }

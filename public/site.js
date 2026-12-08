@@ -36,7 +36,21 @@ for(const image of document.querySelectorAll('.tiled-gallery__item img[role="but
    const details=document.createElement('div');details.className='image-preview-details';details.id='image-preview-details';
    const description=document.createElement('p');description.className='image-preview-description';description.textContent=image.alt;
    const category=document.createElement('p');category.className='image-preview-category';category.textContent=image.dataset.category;
-   details.append(description,category);dialog.append(details);dialog.setAttribute('aria-describedby',details.id);
+   details.append(description,category);
+   const catalog=document.getElementById('gallery-view-data');
+   if(catalog){
+     const categories=JSON.parse(catalog.textContent), selected=categories.find(item=>item.id===image.closest('figure')?.dataset.categoryId);
+     const parent=categories.find(item=>item.id===selected?.parentId);
+     const links=document.createElement('div');links.className='image-preview-events';
+     const seen=new Set();
+     for(const event of [...(selected?.eventLinks||[]),...(parent?.eventLinks||[])]){
+       if(seen.has(event.href)||!/^\.\.\/calendar\/\?event=[\w-]+$/.test(event.href))continue;
+       seen.add(event.href);
+       const link=document.createElement('a');link.href=event.href;link.textContent='View event: '+event.name;links.append(link);
+     }
+     if(links.childElementCount)details.append(links);
+   }
+   dialog.append(details);dialog.setAttribute('aria-describedby',details.id);
  }
  document.body.append(dialog);dialog.addEventListener('close',()=>{dialog.remove();image.focus();});dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});dialog.showModal();};image.addEventListener('click',open);image.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
 }

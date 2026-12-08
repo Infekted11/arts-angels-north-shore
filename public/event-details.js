@@ -2,6 +2,29 @@
   const scriptURL = new URL(document.currentScript.src);
   const calendarURL = ['localhost', '127.0.0.1', '[::1]'].includes(scriptURL.hostname)
     ? new URL('calendar/', scriptURL) : new URL('https://artsangelsns.org/calendar/');
+  const galleryURL = new URL('gallery/links.json', scriptURL);
+  let galleryCatalog;
+  async function linkedGalleries(event, actions, version) {
+    const key = eventKey(event);
+    if (!key) return;
+    try {
+      if (!galleryCatalog) galleryCatalog = fetch(galleryURL, {cache:'no-store', signal:AbortSignal.timeout(10000)}).then(response => {
+        if (!response.ok) throw new Error('Gallery unavailable');
+        return response.json();
+      }).catch(error => {galleryCatalog = null; throw error;});
+      const catalog = await galleryCatalog;
+      if (version !== shareVersion || !dialog.open) return;
+      const matches = (catalog.destinations || []).filter(destination => destination.eventKeys?.includes(key));
+      for (const destination of matches) {
+        // Only permit local, generated gallery destinations.
+        if (!/^gallery\/#gallery-category-[A-Za-z0-9_-]{1,80}$/.test(destination.href)) continue;
+        const link = make('a', 'event-gallery-link', matches.length > 1 ? 'View photos: ' + destination.name : 'View photos');
+        link.href = new URL(destination.href, scriptURL).href;
+        actions.append(link);
+      }
+      actions.hidden = !actions.childElementCount;
+    } catch { /* A missing gallery must never prevent opening event details. */ }
+  }
   let dialog, title, fields, close, trigger, copy, copyStatus, manual, shareInput, currentURL, shareVersion = 0;
   function eventKey(event) {
     try {
@@ -144,7 +167,11 @@
       const tokens = window.artsEventDescription.render(description, event);
       if (tokens.length) row('description', 'Description', description);
       if (!tokens.some(token => token.url === event.url)) row('link', 'Event link', safeURL(event.url));
+      const actions = make('div', 'event-gallery-actions');
+      actions.hidden = true;
+      fields.append(actions);
       if (!dialog.open) dialog.showModal();
+      linkedGalleries(event, actions, shareVersion);
       fields.scrollTop = 0;
       close.focus();
     }

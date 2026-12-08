@@ -73,6 +73,39 @@ class GalleryBuildTests(unittest.TestCase):
         build_gallery(self.root)
         self.assertEqual(len(BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser').select('.gallery-grid > figure')), 3)
 
+    def test_nested_views_and_event_index_use_only_published_catalog(self):
+        categories = [{'id': 'music', 'name': 'Music', 'eventKeys': ['first', 'second']},
+                      {'id': 'evening', 'name': '</script>Evening', 'parentId': 'music', 'eventKeys': ['second']},
+                      {'id': 'empty', 'name': 'Empty', 'eventKeys': ['third']}]
+        value = {'version': 1, 'categories': categories, 'photos': [{**self.photo, 'id': 'child', 'categoryId': 'evening'}, {**self.photo, 'categoryId': 'music'}]}
+        (self.root/'gallery/photos.json').write_text(json.dumps(value))
+        (self.root/'gallery/draft.json').write_text('private invalid draft with another association')
+        (self.root/'calendar-events.json').write_text(json.dumps({'events': [{'title': 'Concert', 'url': 'https://calendar.google.com/calendar/event?eid=second', 'start': '2026-12-08'}]}))
+        build_gallery(self.root)
+        soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
+        self.assertEqual([i['data-category'] for i in soup.select('.gallery-grid img')], ['Music', 'Music > </script>Evening'])
+        self.assertIsNotNone(soup.select_one('.gallery-search-open'))
+        self.assertFalse(soup.select('.gallery-choices, .gallery-event-links'))
+        data = json.loads(soup.select_one('#gallery-view-data').string)
+        self.assertEqual(data[1]['parentId'], 'music')
+        self.assertIn('event=second', data[1]['eventLinks'][0]['href'])
+        links = json.loads((self.root/'gallery/links.json').read_text())['destinations']
+        self.assertEqual([link['id'] for link in links], ['music', 'evening'])
+        self.assertEqual(links[0]['eventKeys'], ['first', 'second'])
+        self.assertEqual(links[1]['href'], 'gallery/#gallery-category-evening')
+        self.assertNotIn('private invalid', str(soup))
+
+    def test_invalid_hierarchy_and_event_keys_fail_build(self):
+        for categories in [
+            [{'id': 'bad', 'name': 'Bad', 'parentId': 'missing'}],
+            [{'id': 'a', 'name': 'A'}, {'id': 'b', 'name': 'B', 'parentId': 'a'}, {'id': 'c', 'name': 'C', 'parentId': 'b'}],
+            [{'id': 'bad', 'name': 'Bad', 'eventKeys': ['duplicate', 'duplicate']}],
+            [{'id': 'bad', 'name': 'Bad', 'eventKeys': ['bad/url']}],
+        ]:
+            (self.root/'gallery/photos.json').write_text(json.dumps({'version': 1, 'categories': categories, 'photos': []}))
+            with self.assertRaises(ValueError):
+                build_gallery(self.root)
+
     def test_missing_category_and_duplicate_categories_fail_build(self):
         for categories in [[], [{'id': 'music', 'name': 'Music'}, {'id': 'music', 'name': 'Other'}]]:
             value = {'version': 1, 'categories': categories, 'photos': [{**self.photo, 'categoryId': 'music'}]}
