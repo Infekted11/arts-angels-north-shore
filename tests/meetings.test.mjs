@@ -17,16 +17,16 @@ async function render(events, ok = true) {
   await new Promise(resolve => setImmediate(resolve));
   return document;
 }
-const event = (start, description = 'Meeting', extra = {}) => ({start, description, allDay: false, location: 'High School', url: 'https://calendar.google.com/calendar/event?eid=test', ...extra});
+const event = (start, description = '[Meeting]', extra = {}) => ({start, description, allDay: false, location: 'High School', url: 'https://calendar.google.com/calendar/event?eid=test', ...extra});
 test('selects the soonest future description match, ignores past events and title-only matches', async () => {
-  const doc = await render([event('2026-12-10T19:00:00-05:00'), event('2026-12-01T19:00:00-05:00'), event('2026-12-03T11:00:00-05:00'), event('2026-12-04T19:00:00-05:00', 'Concert', {title: 'Meeting'}), event('2026-12-05T19:00:00-05:00', ' meeting ')]);
+  const doc = await render([event('2026-12-10T19:00:00-05:00'), event('2026-12-01T19:00:00-05:00'), event('2026-12-03T11:00:00-05:00'), event('2026-12-04T19:00:00-05:00', 'Concert', {title: 'Meeting'}), event('2026-12-05T19:00:00-05:00', ' [meeting] ')]);
   assert.equal(doc.getElementById('meeting-date').textContent, 'Saturday, December 5, 2026');
   assert.equal(doc.getElementById('meeting-time').textContent, '7:00 PM Eastern');
   assert.equal(doc.getElementById('meeting-location').textContent, 'High School');
   assert.equal(doc.getElementById('meeting-link').textContent, 'View Meeting');
 });
 test('handles all-day meetings on today in Eastern time', async () => {
-  const doc = await render([event('2026-12-03', 'Meeting', {allDay: true})]);
+  const doc = await render([event('2026-12-03', '[Meeting]', {allDay: true})]);
   assert.equal(doc.getElementById('meeting-date').textContent, 'Thursday, December 3, 2026');
   assert.equal(doc.getElementById('meeting-time').textContent, 'All day');
 });
@@ -39,11 +39,16 @@ test('provides empty and failed calendar states', async () => {
 });
 
 test('Meeting metadata survives added description links and exposes shared buttons', async () => {
-  const doc = await render([event('2026-12-05T19:00:00-05:00','Meeting\nJoin us.\nLivestream: https://example.com/watch?x=1&amp;y=2#live')]);
+  const doc = await render([event('2026-12-05T19:00:00-05:00','[Meeting]\nJoin us.\nLivestream: https://example.com/watch?x=1&amp;y=2#live')]);
   assert.equal(doc.getElementById('meeting-description').hidden,false);
   const link = doc.querySelector('.event-description-link');
   assert.equal(link.textContent,'Livestream');
   assert.equal(link.getAttribute('href'),'https://example.com/watch?x=1&y=2#live');
   assert.match(doc.getElementById('meeting-description').textContent,/Join us/);
   assert.doesNotMatch(doc.getElementById('meeting-description').textContent,/Meeting|https:/);
+});
+
+test('plain Meeting is no longer a tag and inactive meetings are skipped', async () => {
+  const doc = await render([event('2026-12-04T19:00:00-05:00', 'Meeting'), event('2026-12-05T19:00:00-05:00', '', {meeting:true, status:'Canceled'}), event('2026-12-06T19:00:00-05:00', '', {meeting:true, status:'Postponed'}), event('2026-12-10T19:00:00-05:00', '', {meeting:true})]);
+  assert.equal(doc.getElementById('meeting-date').textContent, 'Thursday, December 10, 2026');
 });

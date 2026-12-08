@@ -127,6 +127,7 @@
     open(event, button) {
       if (!dialog) init();
       trigger = button;
+      dialog.dataset.status = event.status || '';
       shareVersion++;
       currentURL = shareURL(event);
       copy.hidden = !currentURL;

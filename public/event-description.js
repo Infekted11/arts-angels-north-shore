@@ -14,7 +14,7 @@
     const html = value => parser.parseFromString('<!doctype html><html><body>' + value + '</body></html>', 'text/html');
     const parts = [];
     const text = value => {
-      value = value.replace(/\[volunteer\]/gi, '');
+      value = value.replace(/\[(?:volunteer|meeting|canceled|postponed)\]/gi, '');
       if (!value) return;
       if (parts.at(-1)?.text !== undefined) parts.at(-1).text += value;
       else parts.push({text:value});
@@ -28,7 +28,7 @@
       const block = /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE)$/.test(node.tagName);
       if (block) newline();
       if (node.tagName === 'A' && safeURL(node.getAttribute('href'))) {
-        parts.push({url:node.getAttribute('href'),label:node.textContent.replace(/\[volunteer\]/gi,'').trim()});
+        parts.push({url:node.getAttribute('href'),label:node.textContent.replace(/\[(?:volunteer|meeting|canceled|postponed)\]/gi,'').trim()});
       } else for (const child of node.childNodes) walk(child);
       if (block) newline();
     }
@@ -46,7 +46,7 @@
     };
     for (const part of parts) {
       if (part.url) { add(part.url,part.label); continue; }
-      part.text = part.text.replace(/\[volunteer\]/gi,'');
+      part.text = part.text.replace(/\[(?:volunteer|meeting|canceled|postponed)\]/gi,'');
       let cursor = 0;
       for (const match of part.text.matchAll(/https?:\/\/[^\s<>"`]+/gi)) {
         const url = match[0];

@@ -30,6 +30,7 @@
     list.replaceChildren();
     for (const event of events) {
       const card = make('article', 'coming-up-card', '');
+      card.dataset.status = event.status || '';
       card.append(make('h3', 'wp-block-heading', event.title));
       card.append(make('p', 'coming-up-date', feed.when(event)));
       if (event.location) card.append(make('p', 'coming-up-location', event.location));

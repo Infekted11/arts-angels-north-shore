@@ -18,7 +18,7 @@
       const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(now).map(part => [part.type, part.value]));
       const today = `${parts.year}-${parts.month}-${parts.day}`;
       const meeting = data.events
-        .filter(event => typeof event.description === 'string' && event.description.trim().split(/\r?\n/)[0].trim().toLowerCase() === 'meeting')
+        .filter(event => !event.status && (event.meeting || /(?:^|\n)\s*\[meeting\]\s*(?=\n|$)/i.test(event.description || '')))
         .filter(event => event.allDay ? event.start >= today : new Date(event.start) >= now)
         .sort((a, b) => a.start.slice(0,10).localeCompare(b.start.slice(0,10)) || Number(b.allDay) - Number(a.allDay) || new Date(a.start) - new Date(b.start))[0];
       if (!meeting) {
@@ -33,8 +33,6 @@
       location.hidden = !meeting.location;
       if (description) {
         const tokens = window.artsEventDescription.render(description, meeting);
-        // Keep the existing Meeting metadata line out of the public copy.
-        if (description.firstChild?.nodeType === 3) description.firstChild.textContent = description.firstChild.textContent.replace(/^\s*meeting\s*(?:\r?\n|$)/i, '');
         description.hidden = !tokens.some(token => token.url);
       }
       // Calendar details retain any joining instructions without inserting calendar HTML.

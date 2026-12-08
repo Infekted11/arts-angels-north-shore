@@ -30,3 +30,7 @@
   .coming-up-mobile-calendar{display:inline-flex;align-items:center;min-height:44px;margin-bottom:16px;font-size:16px;text-underline-offset:4px}
   #coming-up-content:not([hidden]){margin-top:24px}
 }
+
+.coming-up-card:is([data-status="Canceled"],[data-status="Postponed"]){padding:20px;border-radius:6px;box-sizing:border-box}
+.coming-up-card[data-status="Canceled"]{background:#fce4e4}
+.coming-up-card[data-status="Postponed"]{background:#fff4cc}

@@ -31,6 +31,7 @@
   function eventButton(event, compact = false) {
     const button = make('button', compact ? 'calendar-grid-event' : 'calendar-agenda-event');
     button.type = 'button';
+    button.dataset.status = event.status || '';
     button.setAttribute('aria-haspopup', 'dialog');
     button.dataset.eventKey = window.artsEventDetails.eventKey(event) || '';
     button.append(make('span', 'calendar-event-time', eventTime(event)), make('span', 'calendar-event-name', event.title));

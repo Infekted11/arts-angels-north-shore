@@ -70,3 +70,26 @@ test('uses saved snapshot when initial live request fails, then switches back to
   window.artsCalendarFeed.subscribe((data,saved)=>delivered.push(saved));
   await new Promise(r=>setImmediate(r)); assert.deepEqual(delivered,[true]);fail=false;await tick();assert.deepEqual(delivered,[true,false]);
 });
+
+test('description tags expose meeting and status metadata, preserve volunteer and hide markers', async () => {
+  const {document} = parseHTML('<html></html>');
+  document.currentScript = {src:'https://example.com/site/calendar-feed.js'};
+  const window = {};
+  const events = [
+    {title:'Members',description:'[Meeting]\n[Postponed]\nNew date soon.\n[Volunteer]'},
+    {title:'Concert',description:'[canceled]\n[Postponed]\nDetails'},
+    {title:'Regular',description:'Meeting'},
+  ];
+  vm.runInNewContext(source,{document,window,URL,AbortSignal,Date,setInterval(){},clearInterval(){},fetch:async()=>({ok:true,json:async()=>({events,rangeStart:'2025-01-01',rangeEnd:'2029-01-01',updatedAt:'2026-12-03T12:00:00Z'})})});
+  let data;
+  window.artsCalendarFeed.subscribe(value=>{data=value;});
+  await new Promise(r=>setImmediate(r));
+  assert.equal(data.events[0].title,'[Postponed] Members');
+  assert.equal(data.events[0].meeting,true);
+  assert.equal(data.events[0].volunteer,true);
+  assert.equal(data.events[0].description,'New date soon.');
+  assert.equal(data.events[1].title,'[Canceled] Concert');
+  assert.equal(data.events[1].status,'Canceled');
+  assert.equal(data.events[2].meeting,false);
+  assert.equal(data.events[2].title,'Regular');
+});

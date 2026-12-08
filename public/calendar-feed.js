@@ -48,7 +48,10 @@
         return {...data, events: data.events.map(event => {
           const description = typeof event.description === 'string' ? event.description : '';
           const volunteer = /\[volunteer\]\s*$/i.test(description);
-          return {...event, volunteer, description: volunteer ? description.replace(/\s*\[volunteer\]\s*$/i, '') : description};
+          const meeting = /(?:^|\n)\s*\[meeting\]\s*(?=\n|$)/i.test(description);
+          const status = /\[canceled\]/i.test(description) ? 'Canceled' : /\[postponed\]/i.test(description) ? 'Postponed' : '';
+          const title = status ? `[${status}] ${event.title}` : event.title;
+          return {...event, title, volunteer, meeting, status, description: description.replace(/\[(?:meeting|canceled|postponed)\]/gi, '').replace(/\s*\[volunteer\]\s*$/i, '').trim()};
         })};
       }
       async function refresh() {

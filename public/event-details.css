@@ -21,3 +21,6 @@
 .event-share-url:focus-visible{outline:2px solid #111;outline-offset:2px}
 @media(max-width:599px){.event-details-share{padding:12px 20px 16px}}
 @media(max-width:599px){.event-details-header{padding:16px 12px 16px 20px;gap:12px}.event-details-header h2{font-size:26px}.event-details-fields{padding:0 20px 20px}.event-detail-row{gap:12px}}
+
+.event-details[data-status="Canceled"]{background:#fce4e4}
+.event-details[data-status="Postponed"]{background:#fff4cc}
