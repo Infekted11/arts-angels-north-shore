@@ -79,7 +79,7 @@ try {
     const close = modal.getByRole('button',{name:'Close event details'});
     await expect(close).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    await expect(modal.locator('.event-detail-link a')).toBeFocused();
+    await expect(modal.getByRole('button',{name:'Copy event link'})).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(close).toBeFocused();
     await page.clock.fastForward(31000);

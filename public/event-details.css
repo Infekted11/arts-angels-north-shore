@@ -11,4 +11,13 @@
 .event-detail-value{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .event-detail-value a{color:inherit;text-underline-offset:4px}
 .event-details :is(button,a):focus-visible{outline:2px solid #000;outline-offset:3px}
+.event-details-share{flex-shrink:0;padding:12px 28px 20px;border-top:1px solid #ddd}
+.event-share-copy{min-height:44px;padding:10px 16px;border:1px solid #111;border-radius:6px;background:#111;color:#fff;font:inherit;font-size:16px;font-weight:600;line-height:1.4;cursor:pointer}
+.event-share-copy:hover{background:#333}
+.event-share-status{font-size:14px;line-height:1.5;margin:8px 0 0}
+.event-share-status:empty{margin:0}
+.event-share-manual{display:block;margin-top:12px;font-size:14px;line-height:1.5}
+.event-share-url{box-sizing:border-box;width:100%;margin-top:4px;min-height:44px;padding:8px;border:1px solid #777;border-radius:4px;background:#fff;color:#111;font:inherit;font-size:16px;line-height:1.4}
+.event-share-url:focus-visible{outline:2px solid #111;outline-offset:2px}
+@media(max-width:599px){.event-details-share{padding:12px 20px 16px}}
 @media(max-width:599px){.event-details-header{padding:16px 12px 16px 20px;gap:12px}.event-details-header h2{font-size:26px}.event-details-fields{padding:0 20px 20px}.event-detail-row{gap:12px}}

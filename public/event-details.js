@@ -1,5 +1,23 @@
 (() => {
-  let dialog, title, fields, close, trigger;
+  const scriptURL = new URL(document.currentScript.src);
+  const calendarURL = ['localhost', '127.0.0.1', '[::1]'].includes(scriptURL.hostname)
+    ? new URL('calendar/', scriptURL) : new URL('https://artsangelsns.org/calendar/');
+  let dialog, title, fields, close, trigger, copy, copyStatus, manual, shareInput, currentURL, shareVersion = 0;
+  function eventKey(event) {
+    try {
+      const url = new URL(event.url);
+      const eid = url.searchParams.get('eid');
+      // Google's public ID retains the original occurrence identity if it moves.
+      return url.origin === 'https://calendar.google.com' && /^\/calendar\/event\/?$/.test(url.pathname) && /^[\w-]{1,2048}$/.test(eid || '') ? eid : null;
+    } catch { return null; }
+  }
+  function shareURL(event) {
+    const key = eventKey(event);
+    if (!key) return null;
+    const url = new URL(calendarURL);
+    url.searchParams.set('event', key);
+    return url.href;
+  }
   const clean = value => typeof value === 'string' ? value.replace(/\[volunteer\]/gi, '').trim() : '';
   const make = (tag, className, text) => {
     const element = document.createElement(tag);
@@ -55,7 +73,36 @@
     title.tabIndex = -1;
     header.append(title, close);
     fields = make('div', 'event-details-fields');
-    dialog.append(header, fields);
+    const share = make('div', 'event-details-share');
+    copy = make('button', 'event-share-copy', 'Copy event link');
+    copy.type = 'button';
+    copyStatus = make('p', 'event-share-status', '');
+    copyStatus.setAttribute('role', 'status');
+    copyStatus.setAttribute('aria-live', 'polite');
+    manual = make('label', 'event-share-manual', 'Event link');
+    manual.hidden = true;
+    shareInput = make('input', 'event-share-url');
+    shareInput.type = 'text';
+    shareInput.readOnly = true;
+    manual.append(shareInput);
+    share.append(copy, copyStatus, manual);
+    copy.addEventListener('click', async () => {
+      const version = shareVersion, url = currentURL;
+      if (!url) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        if (version !== shareVersion || !dialog.open) return;
+        manual.hidden = true;
+        copyStatus.textContent = 'Event link copied.';
+      } catch {
+        if (version !== shareVersion || !dialog.open) return;
+        copyStatus.textContent = 'Select and copy the event link below.';
+        manual.hidden = false;
+        shareInput.focus();
+        shareInput.select();
+      }
+    });
+    dialog.append(header, fields, share);
     document.body.append(dialog);
     close.addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => trigger?.focus());
@@ -65,7 +112,7 @@
     });
     dialog.addEventListener('keydown', event => {
       if (event.key !== 'Tab') return;
-      const controls = [...dialog.querySelectorAll('button, a[href]')];
+      const controls = [...dialog.querySelectorAll('button, a[href], input')].filter(element => !element.disabled && !element.closest('[hidden]'));
       const first = controls[0], last = controls.at(-1);
       if (event.shiftKey && (document.activeElement === first || document.activeElement === title)) {
         event.preventDefault(); last.focus();
@@ -75,10 +122,17 @@
     });
   }
   window.artsEventDetails = {
+    eventKey, shareURL,
     isOpen: () => Boolean(dialog?.open),
     open(event, button) {
       if (!dialog) init();
       trigger = button;
+      shareVersion++;
+      currentURL = shareURL(event);
+      copy.hidden = !currentURL;
+      copyStatus.textContent = currentURL ? '' : 'A share link is unavailable for this event.';
+      manual.hidden = true;
+      shareInput.value = currentURL || '';
       title.textContent = clean(event.title);
       fields.replaceChildren();
       const {date, time} = window.artsCalendarFeed.dateTime(event);
