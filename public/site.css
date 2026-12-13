@@ -55,6 +55,14 @@
 
 
 
+/* Match the page gutters when the mission columns stack. */
+@media (max-width: 781px) {
+  .mission-section {
+    box-sizing: border-box;
+    padding-inline: var(--wp--custom--spacing--outer, 20px) !important;
+  }
+}
+
 @media (max-width: 599px) {
   header.wp-block-template-part {
     display: grid;
