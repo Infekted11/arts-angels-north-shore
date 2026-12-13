@@ -11,7 +11,7 @@
       if (!response.ok) throw new Error('Feed unavailable');
       const data = await response.json();
       if (!Array.isArray(data.posts)) throw new Error('Invalid feed');
-      const posts = data.posts.slice(0, 81);
+      const posts = data.posts.slice(0, 9);
       if (!posts.length) return; // Keep the template until real posts are connected.
       const nextSignature = JSON.stringify(posts);
       if (signature === nextSignature) return;

@@ -34,7 +34,7 @@ def normalize(rows):
         posts.append({'id': row['id'], 'url': link, 'image': image,
                       'caption': row.get('caption', ''), 'timestamp': row.get('timestamp', ''),
                       'type': row.get('media_type', 'IMAGE')})
-    return posts[:81]
+    return posts[:9]
 
 
 def sync(token, output=OUTPUT):
@@ -46,12 +46,12 @@ def sync(token, output=OUTPUT):
     rows = []
     after = None
     for _ in range(5):
-        params = {'limit': 100, 'fields': 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp'}
+        params = {'limit': 25, 'fields': 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp'}
         if after:
             params['after'] = after
         media = api(str(profile['user_id']) + '/media', token, **params)
         rows.extend(media['data'])
-        if len(normalize(rows)) >= 81 or not media.get('paging', {}).get('next'):
+        if len(normalize(rows)) >= 9 or not media.get('paging', {}).get('next'):
             break
         cursor = media.get('paging', {}).get('cursors', {}).get('after')
         if not cursor or cursor == after:
