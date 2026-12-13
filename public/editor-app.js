@@ -2937,6 +2937,15 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
 var FILE_ICON = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h6"/></svg>';
 var TRASH_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>';
 var fileURL = (value) => /^(?:data:(?:image\/|application\/|text\/)|.*\/uploads\/)/i.test(value || "");
+var attachmentTypes = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", pdf: "application/pdf", txt: "text/plain", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+function attachmentType(file) {
+  if (!file || file.size > 3 * 1024 * 1024) throw new Error("Choose an image, PDF, text or Word file of 3 MB or less.");
+  if (!file.size) throw new Error("This file is empty. Choose a file with contents.");
+  const supplied = (file.type || "").toLowerCase().split(";")[0].trim();
+  const type = Object.values(attachmentTypes).includes(supplied) ? supplied : ["", "application/octet-stream", "application/x-pdf"].includes(supplied) ? attachmentTypes[file.name?.split(".").pop().toLowerCase()] : null;
+  if (!type) throw new Error("Choose a PNG, JPEG, GIF, WebP, PDF, text or Word (.docx) file.");
+  return type;
+}
 function attachmentLink(doc, url, name) {
   const link = doc.createElement("a");
   link.className = "post-attachment";
@@ -3053,9 +3062,8 @@ async function startEditor({ key, base, session }) {
     if (["publish", "unpublish", "delete"].includes(path)) return backend.mutate(path, body.id, body.revision);
     if (path === "upload") {
       const file = body.get("file");
-      const types = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
-      if (!file || !types.includes(file.type) || file.size > 3 * 1024 * 1024) throw new Error("Choose an image, PDF, text or Word file under 3 MB.");
-      return { url: `data:${file.type};base64,${toBase64(new Uint8Array(await file.arrayBuffer()))}`, name: file.name, type: file.type };
+      const type = attachmentType(file);
+      return { url: `data:${type};base64,${toBase64(new Uint8Array(await file.arrayBuffer()))}`, name: file.name, type };
     }
     throw new Error("Unknown editor action.");
   }

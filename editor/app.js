@@ -2,7 +2,7 @@ import DOMPurify from 'dompurify';
 import {GitHubPosts} from './github.js';
 import {mountGalleryEditor} from './gallery.js';
 import {toBase64} from '../public/editor-crypto.js';
-import {attachmentLink,hydrateAttachments,serializeAttachments,normalizeLinkURL} from './content.js';
+import {attachmentType,attachmentLink,hydrateAttachments,serializeAttachments,normalizeLinkURL} from './content.js';
 export async function startEditor({key,base,session}){
 const clean=body=>{
   const source=new DOMParser().parseFromString(body,'text/html');
@@ -38,9 +38,8 @@ async function api(path,body){
   if(['publish','unpublish','delete'].includes(path))return backend.mutate(path,body.id,body.revision);
   if(path==='upload'){
     const file=body.get('file');
-    const types=['image/png','image/jpeg','image/gif','image/webp','application/pdf','text/plain','application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
-    if(!file||!types.includes(file.type)||file.size>3*1024*1024)throw new Error('Choose an image, PDF, text or Word file under 3 MB.');
-    return {url:`data:${file.type};base64,${toBase64(new Uint8Array(await file.arrayBuffer()))}`,name:file.name,type:file.type};
+    const type=attachmentType(file);
+    return {url:`data:${type};base64,${toBase64(new Uint8Array(await file.arrayBuffer()))}`,name:file.name,type};
   }
   throw new Error('Unknown editor action.');
 }

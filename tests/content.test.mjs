@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseHTML} from 'linkedom';
-import {attachmentLink,hydrateAttachments,serializeAttachments,normalizeLinkURL} from '../editor/content.js';
+import {attachmentType,attachmentLink,hydrateAttachments,serializeAttachments,normalizeLinkURL} from '../editor/content.js';
 const body=html=>parseHTML('<!doctype html><html><body>'+html+'</body></html>').document.body;
+test('attachment types use filename fallback for missing or generic MIME and reject unsupported, empty and oversized files',()=>{
+  const file={name:'Meeting Slides.PDF',type:'',size:100};
+  for(const type of ['', 'application/octet-stream','application/x-pdf','application/pdf'])assert.equal(attachmentType({...file,type}),'application/pdf');
+  assert.equal(attachmentType({...file,name:'notes.docx',type:'application/octet-stream'}),'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  assert.equal(attachmentType({...file,name:'notes.txt',type:'text/plain; charset=utf-8'}),'text/plain');
+  for(const input of [{...file,name:'file.exe'},{...file,type:'text/html'},{...file,size:0},{...file,size:3*1024*1024+1}])assert.throws(()=>attachmentType(input));
+});
 test('attachments have a file icon, filename and named remove button; only a clean link is saved',()=>{
   const root=body('<p>Before </p>'),url='data:application/pdf;base64,JVBERg==',name='Concert & rehearsal.pdf';
   root.append(attachmentLink(root.ownerDocument,url,name));hydrateAttachments(root);
