@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 export class MockGitHub {
-  constructor(seed){this.blobs=new Map();this.trees=new Map();this.commits=new Map();this.counter=0;const files=new Map(seed.map(p=>[`posts/${p.source}`,this.blob('source')]));this.head=this.commit(this.tree(files));}
+  constructor(seed){this.blobs=new Map();this.trees=new Map();this.commits=new Map();this.counter=0;const files=new Map(seed.map(p=>[`posts/${p.source}`,this.blob(p.source.endsWith('.json')?JSON.stringify(p):'source')]));this.head=this.commit(this.tree(files));}
   blob(content){const sha=createHash('sha1').update(content).digest('hex');this.blobs.set(sha,content);return sha;}
   tree(files){const sha=`tree-${this.counter++}`;this.trees.set(sha,new Map(files));return sha;}
   commit(tree){const sha=`commit-${this.counter++}`;this.commits.set(sha,tree);return sha;}
