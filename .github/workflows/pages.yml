@@ -42,6 +42,21 @@ jobs:
         run: pip install -r scripts/calendar-requirements.txt -r scripts/blog-requirements.txt
       - name: Check content builds
         run: python -m unittest discover -s tests -v
+      - name: Restore last Instagram feed
+        uses: actions/cache/restore@v4
+        with:
+          path: public/instagram-feed.json
+          key: instagram-feed-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: instagram-feed-
+      - name: Fetch latest Instagram posts
+        env:
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+        run: python scripts/sync-instagram.py
+      - name: Save Instagram feed
+        uses: actions/cache/save@v4
+        with:
+          path: public/instagram-feed.json
+          key: instagram-feed-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Fetch Google Calendar data
         run: python scripts/sync-calendar.py
       - name: Prepare site paths

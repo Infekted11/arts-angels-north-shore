@@ -1,0 +1,21 @@
+.instagram-feed { margin-block: 3rem !important; }
+.instagram-feed-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; margin-bottom: 1rem; }
+.instagram-feed-heading h2 { margin: 0; }
+.instagram-feed-heading a { font-size: .9rem; }
+.instagram-grid { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px; }
+.instagram-grid[hidden] { display: none; }
+.instagram-post { position: relative; display: block; aspect-ratio: 1; overflow: hidden; border-radius: 8px; background: #f3f3f3; color: #fff; }
+.instagram-post img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 180ms ease; }
+.instagram-post-caption { position: absolute; inset: auto 0 0; padding: 2rem .75rem .75rem; background: linear-gradient(transparent, #000d); font-size: .8rem; line-height: 1.4; opacity: 0; pointer-events: none; }
+.instagram-post:hover img { transform: scale(1.03); }
+.instagram-post:hover .instagram-post-caption, .instagram-post:focus-visible .instagram-post-caption, .instagram-post-unavailable .instagram-post-caption { opacity: 1; }
+.instagram-post:focus-visible { outline: 3px solid #111; outline-offset: 4px; }
+.instagram-post-type { position: absolute; top: .5rem; right: .5rem; border-radius: 3px; padding: .2rem .4rem; background: #000b; color: white; font-size: .7rem; }
+@media (max-width: 899px) { .instagram-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .instagram-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .instagram-post-type { font-size: .55rem; top: .25rem; right: .25rem; } }
+@media (prefers-reduced-motion: reduce) { .instagram-post img { transition: none; } }
+
+.instagram-placeholder { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .75rem; aspect-ratio: 1; border: 1px solid #dedede; border-radius: 8px; background: #f7f7f7; color: #666; text-align: center; padding: .75rem; box-sizing: border-box; font-size: .85rem; }
+.instagram-placeholder > span:first-child { font-size: 2rem; line-height: 1; }
+#instagram-status { font-size: .9rem; color: #555; }
+@media (max-width: 599px) { .instagram-placeholder { font-size: .65rem; padding: .5rem; } }
