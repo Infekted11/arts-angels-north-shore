@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 ACCOUNT = 'artsangelsatnorthshore'
 OUTPUT = Path(__file__).resolve().parents[1] / 'public/instagram-feed.json'
@@ -74,6 +75,17 @@ if __name__ == '__main__':
     else:
         try:
             sync(token)
+        except HTTPError as error:
+            # Log only numeric API diagnostics; messages/URLs may contain credentials.
+            try:
+                details = json.load(error).get('error', {})
+            except Exception:
+                details = {}
+            code = details.get('code')
+            subcode = details.get('error_subcode')
+            print(f'::warning::Instagram API HTTP {error.code}; code {code if isinstance(code, int) else 0}; subcode {subcode if isinstance(subcode, int) else 0}. Keeping saved posts.')
+        except ValueError:
+            print('::warning::Instagram account or media validation failed; check the connected account matches artsangelsatnorthshore.')
         except Exception:
             # Do not print HTTP errors or request objects that may contain credentials.
             print('::warning::Instagram sync failed; keeping saved posts. Check account access and token expiry.')
