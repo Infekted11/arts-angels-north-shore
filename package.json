@@ -3,12 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:editor": "esbuild editor/app.js --bundle --format=esm --outfile=public/editor-app.js",
+    "build:editor": "esbuild editor/app.js --bundle --format=esm --outfile=public/editor-app.js && esbuild editor/heic.js --bundle --format=esm --minify --outfile=public/editor-heic.js",
     "test": "node --test tests/editor.test.mjs tests/worker.test.mjs tests/content.test.mjs tests/meetings.test.mjs tests/calendar-live.test.mjs tests/volunteer.test.mjs tests/gallery.test.mjs tests/coming-up.test.mjs tests/event-description.test.mjs tests/event-share.test.mjs",
     "dev": "node scripts/serve.mjs"
   },
   "dependencies": {
     "dompurify": "^3.3.0",
+    "heic-to": "1.6.7",
     "ical.js": "^2.2.1"
   },
   "devDependencies": {
