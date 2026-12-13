@@ -6,6 +6,27 @@ import {GitHubGallery,GALLERY_PATH,GALLERY_DRAFT,validateGallery,addGalleryCateg
 import {validateChanges} from '../worker/index.js';
 import {mockWorker} from './mock-worker.mjs';
 import {GALLERY_PHOTO_BYTES,GALLERY_BATCH_BYTES,GALLERY_BATCH_COUNT} from '../editor/gallery-limits.js';
+import {promoteGalleryUploads,orderedGalleryCategories} from '../public/gallery-model.js';
+
+test('adding photos promotes only the receiving category and survives draft saves and publication',async()=>{
+  const key=await deriveKey('gallery ordering test',{name:'PBKDF2',iterations:600000,salt:toBase64(new Uint8Array(32))});
+  const server=await mockWorker([]),original=globalThis.fetch;globalThis.fetch=server.fetcher;
+  try {
+    const backend=new GitHubPosts({key,seed:[],clean:x=>x});await backend.connect(server.session);
+    const gallery=new GitHubGallery(backend);await gallery.open();
+    const categories=[{id:'parent',name:'Music'},{id:'child',name:'Concert',parentId:'parent'},{id:'newer',name:'Art'}];
+    await gallery.save({version:1,categories,photos:[]});
+    const next=await gallery.save({...gallery.value,photos:[{...photo,categoryId:'parent'}]});
+    assert.deepEqual(next.categories.map(c=>c.id),['parent','child','newer']);
+    assert.deepEqual(orderedGalleryCategories(next.categories).map(c=>c.id),['parent','newer','child']);
+    assert.equal(next.categories[1].photoAddedOrder,undefined);
+    const reopened=new GitHubGallery(backend);await reopened.open();
+    assert.deepEqual((await reopened.save(reopened.value)).categories,next.categories,'saving again does not promote categories');
+    const live=await reopened.publish();assert.deepEqual(live.categories,next.categories);
+    const child=promoteGalleryUploads({...live,photos:[...live.photos,{...photo,id:'two',categoryId:'child'}]},live);
+    assert.deepEqual(orderedGalleryCategories(child.categories).map(c=>c.id),['child','parent','newer']);
+  } finally {globalThis.fetch=original;}
+});
 
 const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
 const photo={id:'one',alt:'Private gallery photo',src:image};
@@ -83,7 +104,8 @@ test('categories and photo assignments survive encrypted saves and publishing; s
     const backend=new GitHubPosts({key,seed:[],clean:x=>x});await backend.connect(server.session);
     const gallery=new GitHubGallery(backend);await gallery.open();
     const categories=[{id:'music',name:'Music'},{id:'art',name:'Art'}];
-    await gallery.save({version:1,categories,photos:[{...photo,categoryId:'art'}]});
+    const saved=await gallery.save({version:1,categories,photos:[{...photo,categoryId:'art'}]});
+    categories.splice(0,categories.length,...saved.categories);
     const reopened=new GitHubGallery(backend);assert.deepEqual((await reopened.open()).categories,categories);
     await reopened.publish();
     const live=JSON.parse(server.github.blobs.get(server.github.files().get(GALLERY_PATH)));
@@ -189,7 +211,8 @@ test('subcategory and event edits stay private across draft saves, reopen, publi
     const backend=new GitHubPosts({key,seed:[],clean:x=>x});await backend.connect(server.session);
     const gallery=new GitHubGallery(backend);await gallery.open();
     const categories=[{id:'parent',name:'Concerts',eventKeys:['first_occurrence']},{id:'child',name:'Evening',parentId:'parent',eventKeys:['second_occurrence']}];
-    await gallery.save({version:1,categories,photos:[{...photo,categoryId:'child'}]});
+    const saved=await gallery.save({version:1,categories,photos:[{...photo,categoryId:'child'}]});
+    categories.splice(0,categories.length,...saved.categories);
     assert(!server.github.files().has(GALLERY_PATH));assert.equal(server.github.dispatches||0,0);
     const reopened=new GitHubGallery(backend);assert.deepEqual((await reopened.open()).categories,categories);
     const live=await reopened.publish();assert.deepEqual(live.categories,categories);

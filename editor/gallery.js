@@ -1,4 +1,4 @@
-import {validateGalleryCategories, galleryCategoryLabel, galleryEventKey} from '../public/gallery-model.js';
+import {validateGalleryCategories, galleryCategoryLabel, galleryEventKey, promoteGalleryUploads, orderedGalleryCategories} from '../public/gallery-model.js';
 import {encrypt, decrypt, toBase64, fromBase64} from '../public/editor-crypto.js';
 import {GALLERY_ACCEPT, prepareGalleryImage} from './gallery-image.js';
 
@@ -82,7 +82,7 @@ export class GitHubGallery {
   }
   async save(value) {
     if (!this.expected) throw new Error('Reopen the gallery before saving.');
-    const next = structuredClone(validateGallery(value, true)), staged = [];
+    const next = structuredClone(validateGallery(promoteGalleryUploads(value, this.value), true)), staged = [];
     for (let photoIndex=0; photoIndex<next.photos.length; photoIndex++) {
       const photo=next.photos[photoIndex], legacy=photo.src.match(imageData);
       if (legacy) {
@@ -140,7 +140,7 @@ export function mountGalleryEditor({backend, base, task, message, onBack}) {
     </div>
     <div id="gallery-category-panel" role="tabpanel" aria-labelledby="gallery-categories-tab" hidden>
     <section class="gallery-category-editor" aria-labelledby="gallery-categories-heading"><h2 id="gallery-categories-heading">Categories</h2>
-    <p class="draft-note">Newest categories appear first in the gallery. Create optional subcategories and link photos to specific calendar events. A category must be empty before you can delete it.</p>
+    <p class="draft-note">Adding photos brings that category to the top without moving its children. Create optional subcategories and link photos to specific calendar events. A category must be empty before you can delete it.</p>
     <div class="gallery-category-create"><label for="gallery-category-name">New category</label><input id="gallery-category-name" maxlength="80" placeholder="Category name"><label for="gallery-category-parent">Inside</label><select id="gallery-category-parent"><option value="">Top level</option></select><button type="button" id="gallery-category-add">Add category</button></div>
     <ul id="gallery-categories"></ul></section></div>
     <div id="gallery-photo-panel" role="tabpanel" aria-labelledby="gallery-photos-tab">
@@ -321,7 +321,9 @@ export function mountGalleryEditor({backend, base, task, message, onBack}) {
     const grid=document.createElement('div'); grid.className='gallery-editor-grid';
     async function preview() {
       const selected=select.value; grid.replaceChildren();
-      for(const photo of value.photos) {
+      const categoryOrder = orderedGalleryCategories(promoteGalleryUploads(value, store.value).categories).map(category=>category.id);
+      const photos = [...value.photos].sort((a,b)=>(a.categoryId ? categoryOrder.indexOf(a.categoryId) : categoryOrder.length)-(b.categoryId ? categoryOrder.indexOf(b.categoryId) : categoryOrder.length));
+      for(const photo of photos) {
         const category=value.categories.find(item=>item.id===photo.categoryId);
         if(selected&&category?.id!==selected&&category?.parentId!==selected)continue;
         const figure=document.createElement('figure'),img=document.createElement('img'),caption=document.createElement('figcaption');

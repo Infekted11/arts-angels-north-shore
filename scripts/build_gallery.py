@@ -31,6 +31,9 @@ def build_gallery(output):
         if not isinstance(identity, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', identity) or identity in category_ids or not isinstance(name, str) or not name.strip() or len(name) > 80 or scope in names:
             raise ValueError('Invalid gallery category')
         keys = category.get('eventKeys', [])
+        order = category.get('photoAddedOrder')
+        if order is not None and (type(order) is not int or not 1 <= order <= 9007199254740991):
+            raise ValueError('Invalid category upload order')
         if not isinstance(keys, list) or len(keys) > 100 or any(not isinstance(key, str) or not re.fullmatch(r'[\w-]{1,2048}', key, re.ASCII) for key in keys) or len(set(keys)) != len(keys):
             raise ValueError('Invalid calendar event association')
         category_ids.add(identity)
@@ -67,6 +70,8 @@ def build_gallery(output):
         if 'parentId' not in category:
             groups.append(category['id'])
             groups.extend(child['id'] for child in reversed(categories) if child.get('parentId') == category['id'])
+    # Upload activity promotes an individual category, never its descendants.
+    groups.sort(key=lambda identity: -by_id[identity].get('photoAddedOrder', 0))
     groups.append(None)
     for identity in groups:
         for category_id, figure in figures:

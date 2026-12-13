@@ -73,6 +73,19 @@ class GalleryBuildTests(unittest.TestCase):
         build_gallery(self.root)
         self.assertEqual(len(BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser').select('.gallery-grid > figure')), 3)
 
+    def test_upload_priority_moves_only_the_receiving_category(self):
+        categories = [{'id': 'parent', 'name': 'Music', 'photoAddedOrder': 1},
+                      {'id': 'child', 'name': 'Concert', 'parentId': 'parent'},
+                      {'id': 'newer', 'name': 'Art'}]
+        photos = [{**self.photo, 'id': category['id'], 'categoryId': category['id']} for category in categories]
+        for target, expected in [('parent', ['parent', 'newer', 'child']), ('child', ['child', 'parent', 'newer'])]:
+            with self.subTest(target=target):
+                next_categories = [dict(category, **({'photoAddedOrder': 2} if category['id'] == target else {})) for category in categories]
+                (self.root/'gallery/photos.json').write_text(json.dumps({'version': 1, 'categories': next_categories, 'photos': photos}))
+                build_gallery(self.root)
+                soup = BeautifulSoup((self.root/'gallery/index.html').read_text(), 'html.parser')
+                self.assertEqual([tile['data-category-id'] for tile in soup.select('.gallery-grid figure')], expected)
+
     def test_nested_views_and_event_index_use_only_published_catalog(self):
         categories = [{'id': 'music', 'name': 'Music', 'eventKeys': ['first', 'second']},
                       {'id': 'evening', 'name': '</script>Evening', 'parentId': 'music', 'eventKeys': ['second']},

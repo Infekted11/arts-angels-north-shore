@@ -81,7 +81,7 @@
   header.wp-block-template-part .wp-block-site-logo {
     margin: 0;
   }
-  header.wp-block-template-part > .wp-block-navigation {
+  header.wp-block-template-part .header-bar > .wp-block-navigation {
     justify-self: end;
     justify-content: flex-end;
     margin: 0 !important;
@@ -208,3 +208,54 @@ html.has-modal-open .back-to-top { display: none; }
 
 .image-preview-events { display: grid; gap: 8px; margin-top: 12px; font-size: 14px; }
 .image-preview-events a { color: #333; overflow-wrap: anywhere; text-underline-offset: 3px; }
+
+/* Navigation and membership share the full header width. */
+.header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px 24px;
+}
+.header-bar > .wp-block-navigation {
+  --navigation-layout-justification-setting: flex-start;
+  justify-content: flex-start;
+  margin: 0;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+.header-social {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  color: #111;
+}
+.header-social svg { display: block; fill: currentColor; }
+.header-membership {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #111;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.header-membership:hover { background: #333; color: #fff; }
+.header-social:hover { opacity: .65; }
+.header-actions a:focus-visible { outline: 2px solid #111; outline-offset: 4px; }
+@media (max-width: 599px) {
+  .header-bar { display: contents; }
+  .header-bar > .wp-block-navigation { grid-column: 2; grid-row: 1; }
+  .header-actions { grid-column: 1 / -1; margin-top: 16px; gap: 8px; }
+}

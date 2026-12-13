@@ -10,6 +10,7 @@ export function validateGalleryCategories(categories = []) {
     if (category.parentId !== undefined && (typeof category.parentId !== 'string' || !identity.test(category.parentId))) throw new Error('Invalid parent category.');
     if (category.eventKeys !== undefined && (!Array.isArray(category.eventKeys) || category.eventKeys.length > 100 || new Set(category.eventKeys).size !== category.eventKeys.length || category.eventKeys.some(key => typeof key !== 'string' || !/^[\w-]{1,2048}$/.test(key)))) throw new Error('Invalid calendar event association.');
     ids.add(category.id); names.add(scope);
+    if (category.photoAddedOrder !== undefined && (!Number.isSafeInteger(category.photoAddedOrder) || category.photoAddedOrder < 1)) throw new Error('Invalid category upload order.');
   }
   for (const category of categories) {
     if (category.parentId !== undefined) {
@@ -18,6 +19,19 @@ export function validateGalleryCategories(categories = []) {
     }
   }
   return categories;
+}
+
+// Promote only categories receiving photos; preserve category creation records.
+export function promoteGalleryUploads(value, previous) {
+  const before = new Map((previous?.photos || []).map(photo => [photo.id, photo.categoryId]));
+  const receiving = new Set(value.photos.filter(photo => photo.categoryId && (!before.has(photo.id) || before.get(photo.id) !== photo.categoryId)).map(photo => photo.categoryId));
+  let order = Math.max(0, ...(value.categories || []).map(category => category.photoAddedOrder || 0));
+  return {...value, categories: (value.categories || []).map(category => receiving.has(category.id) ? {...category, photoAddedOrder: ++order} : category)};
+}
+
+export function orderedGalleryCategories(categories) {
+  const baseline = [...categories].reverse().filter(category => !category.parentId).flatMap(parent => [parent, ...[...categories].reverse().filter(child => child.parentId === parent.id)]);
+  return baseline.sort((a, b) => (b.photoAddedOrder || 0) - (a.photoAddedOrder || 0));
 }
 
 export function galleryCategoryLabel(categories, category) {
