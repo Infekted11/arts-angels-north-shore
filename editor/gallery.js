@@ -132,7 +132,7 @@ export function mountGalleryEditor({backend, base, task, message, onBack}) {
   const section = document.createElement('section');
   section.id = 'gallery-workspace'; section.hidden = true;
   section.setAttribute('aria-label', 'Edit gallery');
-  section.innerHTML = `<div class="workspace-heading"><button type="button" id="gallery-back">← All posts</button><span id="gallery-state"></span></div>
+  section.innerHTML = `<div class="workspace-heading"><button type="button" id="gallery-back">← All news</button><span id="gallery-state"></span></div>
     <h1>Gallery</h1><p>Upload photos and add a short description for each image.</p>
     <div class="gallery-editor-tabs" role="tablist" aria-label="Gallery editing">
       <button type="button" id="gallery-photos-tab" role="tab" aria-controls="gallery-photo-panel" aria-selected="true">Photos</button>

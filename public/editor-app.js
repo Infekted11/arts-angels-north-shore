@@ -1,4 +1,4 @@
-// node_modules/dompurify/dist/purify.es.mjs
+// ../../../../Desktop/AANS/node_modules/dompurify/dist/purify.es.mjs
 function _OverloadYield(e, d) {
   this.v = e, this.k = d;
 }
@@ -2608,7 +2608,7 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
   section.id = "gallery-workspace";
   section.hidden = true;
   section.setAttribute("aria-label", "Edit gallery");
-  section.innerHTML = `<div class="workspace-heading"><button type="button" id="gallery-back">\u2190 All posts</button><span id="gallery-state"></span></div>
+  section.innerHTML = `<div class="workspace-heading"><button type="button" id="gallery-back">\u2190 All news</button><span id="gallery-state"></span></div>
     <h1>Gallery</h1><p>Upload photos and add a short description for each image.</p>
     <div class="gallery-editor-tabs" role="tablist" aria-label="Gallery editing">
       <button type="button" id="gallery-photos-tab" role="tab" aria-controls="gallery-photo-panel" aria-selected="true">Photos</button>

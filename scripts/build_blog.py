@@ -145,12 +145,12 @@ def listing(posts):
         rows.append(f'''<article class="blog-entry{' is-latest' if i == 0 else ''}">
 <time datetime="{post['date']}">{escape(post['display_date'])}</time><div class="blog-entry-content">
 <h2><a href="{escape(post['url'], quote=True)}">{escape(post['title'])}</a></h2>
-<p>{escape(post['excerpt'])}</p><a class="blog-read" href="{escape(post['url'], quote=True)}" aria-label="Read {escape(post['title'], quote=True)}">Read post <span aria-hidden="true">↗</span></a></div></article>''')
-    return '<header class="blog-heading"><h1>Blog</h1></header><div class="blog-entries">' + ''.join(rows) + '</div>'
+<p>{escape(post['excerpt'])}</p><a class="blog-read" href="{escape(post['url'], quote=True)}" aria-label="Read {escape(post['title'], quote=True)}">Read news <span aria-hidden="true">↗</span></a></div></article>''')
+    return '<header class="blog-heading"><h1>News</h1></header><div class="blog-entries">' + ''.join(rows) + '</div>'
 
 def article(post, posts):
     others = ''.join(f'<a href="{escape(p["url"], quote=True)}">{escape(p["title"])} <span aria-hidden="true">→</span></a>' for p in posts if p['url'] != post['url'])
-    return f'''<article class="post-page"><header class="post-heading"><a class="blog-back" href="/blog/">← All posts</a><time datetime="{post['date']}">{escape(post['display_date'])}</time><h1>{escape(post['title'])}</h1><p class="post-author">By {escape(str(post.get('author', 'Arts Angels')))}</p></header><div class="post-prose">{post['body']}</div><nav class="post-related" aria-label="More posts">{others}</nav></article>'''
+    return f'''<article class="post-page"><header class="post-heading"><a class="blog-back" href="/blog/">← All news</a><time datetime="{post['date']}">{escape(post['display_date'])}</time><h1>{escape(post['title'])}</h1><p class="post-author">By {escape(str(post.get('author', 'Arts Angels')))}</p></header><div class="post-prose">{post['body']}</div><nav class="post-related" aria-label="More posts">{others}</nav></article>'''
 
 def render_shell(template, content, title, description, route, output, source_note):
     soup = BeautifulSoup(template, 'html.parser')
@@ -177,7 +177,7 @@ def build(output, posts_dir=None, public_dir=None):
     for post in posts:
         render_shell(template, article(post,posts), post['title'], post['excerpt'], post['url'], output, 'posts/'+post['source'])
     for route in ['/blog/', '/author/artsangelsnorthshore/', '/category/uncategorized/']:
-        render_shell(template, listing(posts), 'Blog — Arts Angels at North Shore', 'News and updates from Arts Angels at North Shore.', route, output, 'posts/*.md')
+        render_shell(template, listing(posts), 'News — Arts Angels at North Shore', 'News and updates from Arts Angels at North Shore.', route, output, 'posts/*.md')
     # Keep the homepage's existing post previews synchronized with the Markdown metadata.
     homepage = output/'index.html'
     if homepage.exists():

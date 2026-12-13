@@ -23,7 +23,7 @@ document.querySelector('#login').addEventListener('submit',async event=>{
   const page=new DOMParser().parseFromString(workspace,'text/html');
   for(const anchor of page.querySelectorAll('a[href="/"]'))anchor.href=base.href;
   document.body.replaceChildren(...page.body.childNodes);
-  document.title='Blog editor — Arts Angels';
+  document.title='News editor — Arts Angels';
   try{const {startEditor}=await import('./editor-app.js');await startEditor({key,base,session});}
   catch(error){document.querySelector('#message').textContent=error.message||'Unable to load the editor. Reload this page and try again.';}
 });
