@@ -35,24 +35,27 @@ try{
   });
   await page.goto(base+'editor/');await page.locator('#password').fill(password);await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await page.locator('.new-post').click();await page.locator('#title').fill('Attachment test');await page.locator('#contents').fill('Post with files');
-  for(const [name,mimeType,content] of [['slides.pdf','application/pdf','%PDF-1.4 sample'],['notes.txt','text/plain','PRIVATE FILE'],['notes.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document','PK sample']]){
-    await page.locator('#file').setInputFiles({name,mimeType,buffer:Buffer.from(content)});
+  const largePDF='%PDF-1.4\n'+'A'.repeat(20*1024*1024-9);
+  for(const [name,mimeType,content] of [['slides.pdf','application/pdf',largePDF],['notes.txt','text/plain','PRIVATE FILE'],['notes.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document','PK sample']]){
+    const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#insert-file').click()]);
+    await chooser.setFiles({name,mimeType,buffer:Buffer.from(content)});
     await expect(page.locator('#attachments .attachment-name').filter({hasText:name})).toHaveCount(1);
+    await expect(page.locator('#file-status')).toHaveText(`Attached ${name}. Save draft or Publish to keep it.`);
   }
   // Some browsers/operating systems provide no MIME type for a valid local file.
   await page.locator('#file').evaluate(input=>{
     const files=new DataTransfer();files.items.add(new File(['%PDF-1.4 no MIME'],'Meeting Slides.PDF',{type:''}));input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}));
   });
   await expect(page.locator('#attachments .attachment-name').filter({hasText:'Meeting Slides.PDF'})).toHaveCount(1);
-  await page.locator('#save').click();await expect(page.locator('#message')).toHaveText('Draft saved.');
+  await page.locator('#save').click();await expect(page.locator('#message')).toHaveText('Draft saved.',{timeout:30000});
   assert(![...mock.github.files().keys()].some(path=>path.startsWith('public/uploads/')));
   await page.locator('#back').click();await page.locator('.post-card').filter({hasText:'Attachment test'}).click();
   await expect(page.locator('#attachments .editor-attachment')).toHaveCount(4);
   page.on('dialog',dialog=>dialog.accept());await page.locator('#publish').click();
-  await expect(page.locator('#message')).toHaveText('Published to GitHub. The live site will update when deployment finishes.');
+  await expect(page.locator('#message')).toHaveText('Published to GitHub. The live site will update when deployment finishes.',{timeout:30000});
   const uploads=[...mock.github.files().keys()].filter(path=>path.startsWith('public/uploads/'));
   assert.equal(uploads.length,4);
-  const expectedContents=['%PDF-1.4 sample','PRIVATE FILE','PK sample','%PDF-1.4 no MIME'];
+  const expectedContents=[largePDF,'PRIVATE FILE','PK sample','%PDF-1.4 no MIME'];
   for(const [index,path] of uploads.entries())assert.equal(mock.github.blobs.get(mock.github.files().get(path)).toString(),expectedContents[index]);
   const postPath=[...mock.github.files().keys()].find(path=>path.startsWith('posts/'));
   const post=JSON.parse(mock.github.blobs.get(mock.github.files().get(postPath)));

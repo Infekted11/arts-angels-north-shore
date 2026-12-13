@@ -8,7 +8,8 @@ test('attachment types use filename fallback for missing or generic MIME and rej
   for(const type of ['', 'application/octet-stream','application/x-pdf','application/pdf'])assert.equal(attachmentType({...file,type}),'application/pdf');
   assert.equal(attachmentType({...file,name:'notes.docx',type:'application/octet-stream'}),'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   assert.equal(attachmentType({...file,name:'notes.txt',type:'text/plain; charset=utf-8'}),'text/plain');
-  for(const input of [{...file,name:'file.exe'},{...file,type:'text/html'},{...file,size:0},{...file,size:3*1024*1024+1}])assert.throws(()=>attachmentType(input));
+  assert.equal(attachmentType({...file,size:20*1024*1024}),'application/pdf');
+  for(const input of [{...file,name:'file.exe'},{...file,type:'text/html'},{...file,size:0},{...file,size:20*1024*1024+1}])assert.throws(()=>attachmentType(input));
 });
 test('attachments have a file icon, filename and named remove button; only a clean link is saved',()=>{
   const root=body('<p>Before </p>'),url='data:application/pdf;base64,JVBERg==',name='Concert & rehearsal.pdf';

@@ -2174,11 +2174,17 @@ var purify_default = createDOMPurify();
 var encoder = new TextEncoder();
 var decoder = new TextDecoder();
 var toBase64 = (bytes) => {
+  if (bytes.toBase64) return bytes.toBase64();
   let value = "";
   for (let i = 0; i < bytes.length; i += 32768) value += String.fromCharCode(...bytes.subarray(i, i + 32768));
   return btoa(value);
 };
-var fromBase64 = (value) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+var fromBase64 = (value) => {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(value);
+  const binary = atob(value), bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+};
 async function encrypt(value, key, context2) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context2) }, key, encoder.encode(JSON.stringify(value)));
@@ -2199,6 +2205,12 @@ var GALLERY_BATCH_BYTES = 200 * 1024 * 1024;
 var GALLERY_BATCH_COUNT = 50;
 var GALLERY_PART_BYTES = 3 * 1024 * 1024;
 var GALLERY_MEDIA_PATH = /^gallery\/media\/[a-f0-9-]{36}\/[0-9]{1,2}\.json$/;
+
+// editor/post-limits.js
+var POST_FILE_BYTES = 20 * 1024 * 1024;
+var POST_BODY_CHARS = 40 * 1024 * 1024;
+var POST_DRAFT_WIRE_BYTES = 80 * 1024 * 1024;
+var POST_DRAFT_PATH = /^drafts\/[a-zA-Z0-9_-]{1,160}\.json$/;
 
 // editor/github.js
 var encoder2 = new TextEncoder();
@@ -2229,6 +2241,10 @@ var GitHubPosts = class {
     if (!response.ok) throw new Error(data.error || "Photo upload failed. Your changes remain in the editor.");
     return data;
   }
+  async stagePostBlob(path, content) {
+    this.requireConnection();
+    return this.request(`/post/upload?path=${encodeURIComponent(path)}`, { encoding: POST_DRAFT_PATH.test(path) ? "utf-8" : "base64", content });
+  }
   async connect(session) {
     if (!session) throw new Error("Sign in to continue.");
     this.#session = session;
@@ -2248,7 +2264,7 @@ var GitHubPosts = class {
   }
   async readBlob(sha) {
     const blob = await this.request(`/blob/${sha}`);
-    const bytes = Uint8Array.from(atob(blob.content.replace(/\s/g, "")), (c) => c.charCodeAt(0));
+    const bytes = fromBase64(blob.content.replace(/\s/g, ""));
     return JSON.parse(decoder2.decode(bytes));
   }
   async refresh() {
@@ -2302,13 +2318,15 @@ var GitHubPosts = class {
     const previous = input.id ? this.open(input.id).post : null;
     const title = input.title?.trim();
     if (!title || title.length > 250) throw new Error("Enter a title of 250 characters or fewer.");
-    if (typeof input.body !== "string" || input.body.length > 12e6) throw new Error("This post is too large. Use fewer attachments.");
+    if (typeof input.body !== "string" || input.body.length > POST_BODY_CHARS) throw new Error("This post is too large. Use fewer attachments.");
     const id = previous?.id || crypto.randomUUID(), now = (/* @__PURE__ */ new Date()).toISOString();
     const draft = { id, title, body: this.clean(input.body), excerpt: "", author: previous?.author || "Arts Angels", date: previous?.date || now.slice(0, 10), url: previous?.url || `/${now.slice(0, 10).replaceAll("-", "/")}/${id}/`, source: previous?.source || `${id}.json`, updatedAt: now };
     const path = `drafts/${id}.json`;
     const expected = { [path]: input.revision || null, [`posts/${id}.json`]: this.tree.get(`posts/${id}.json`) || null };
     if (previous?.source?.endsWith(".md")) expected[`posts/${previous.source}`] = this.tree.get(`posts/${previous.source}`) || null;
-    const result = await this.commit("Save encrypted blog draft", [{ path, content: encode(await encrypt(draft, this.key, `aans:draft:${id}`)) }], expected);
+    const envelope = JSON.stringify(await encrypt(draft, this.key, `aans:draft:${id}`));
+    const staged = await this.stagePostBlob(path, envelope);
+    const result = await this.commit("Save encrypted blog draft", [staged], expected);
     const revision = result.files.get(path);
     this.drafts.set(id, { post: draft, revision });
     return { draft, revision };
@@ -2329,7 +2347,7 @@ var GitHubPosts = class {
         if (!match) throw new Error("Unsupported attachment.");
         const ext = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "application/pdf": "pdf", "text/plain": "txt", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx" }[match[1]];
         const path = `uploads/${id}/${crypto.randomUUID()}.${ext}`;
-        uploads.push({ path: `public/${path}`, content: match[2] });
+        uploads.push(await this.stagePostBlob(`public/${path}`, match[2]));
         element.setAttribute(attribute, `/${path}`);
       }
       post.body = doc.body.innerHTML;
@@ -2939,7 +2957,7 @@ var TRASH_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" st
 var fileURL = (value) => /^(?:data:(?:image\/|application\/|text\/)|.*\/uploads\/)/i.test(value || "");
 var attachmentTypes = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", pdf: "application/pdf", txt: "text/plain", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 function attachmentType(file) {
-  if (!file || file.size > 3 * 1024 * 1024) throw new Error("Choose an image, PDF, text or Word file of 3 MB or less.");
+  if (!file || file.size > POST_FILE_BYTES) throw new Error("Choose an image, PDF, text or Word file of 20 MB or less.");
   if (!file.size) throw new Error("This file is empty. Choose a file with contents.");
   const supplied = (file.type || "").toLowerCase().split(";")[0].trim();
   const type = Object.values(attachmentTypes).includes(supplied) ? supplied : ["", "application/octet-stream", "application/x-pdf"].includes(supplied) ? attachmentTypes[file.name?.split(".").pop().toLowerCase()] : null;
@@ -3041,6 +3059,16 @@ async function startEditor({ key, base, session }) {
   const backend = new GitHubPosts({ key, seed: await response.json(), clean });
   await backend.connect(session);
   const $ = (selector) => document.querySelector(selector);
+  const fileStatus = document.createElement("p");
+  fileStatus.id = "file-status";
+  fileStatus.setAttribute("role", "status");
+  fileStatus.hidden = true;
+  $("#attachments").before(fileStatus);
+  $("#file").accept += " ,.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.docx";
+  const showFileStatus = (text2) => {
+    fileStatus.textContent = text2;
+    fileStatus.hidden = !text2;
+  };
   let current = null, revision = null, published = false, dirty = false, busy = false, savedRange = null;
   let gallery = null;
   const retryDeployment = document.createElement("button");
@@ -3134,6 +3162,7 @@ async function startEditor({ key, base, session }) {
     $("#attachments").hidden = !$("#attachments").children.length;
   }
   function renderBody(body) {
+    showFileStatus("");
     $("#contents").innerHTML = displayBody(body);
     hydrateAttachments($("#contents"));
     $("#attachments").replaceChildren(...$("#contents").querySelectorAll(".editor-attachment"));
@@ -3384,16 +3413,24 @@ async function startEditor({ key, base, session }) {
   $("#insert-file").addEventListener("click", () => $("#file").click());
   $("#file").addEventListener("change", () => task(async () => {
     const file = $("#file").files[0];
-    if (!file) return;
-    const form = new FormData();
-    form.append("file", file);
-    const attachment = await api("upload", form);
-    const element = attachmentLink(document, attachment.url, attachment.name);
-    $("#attachments").append(element);
-    hydrateAttachments($("#attachments"));
-    updateAttachmentList();
-    edited();
     $("#file").value = "";
+    if (!file) return;
+    showFileStatus(`Attaching ${file.name}\u2026`);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const attachment = await api("upload", form);
+      const element = attachmentLink(document, attachment.url, attachment.name);
+      $("#attachments").append(element);
+      hydrateAttachments($("#attachments"));
+      updateAttachmentList();
+      edited();
+      showFileStatus(`Attached ${file.name}. Save draft or Publish to keep it.`);
+    } catch (error) {
+      showFileStatus(error.message);
+      fileStatus.scrollIntoView({ block: "nearest" });
+      throw error;
+    }
   }));
   gallery = mountGalleryEditor({ backend, base, task, message, onBack: library });
   await library();

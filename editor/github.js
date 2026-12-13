@@ -1,6 +1,7 @@
-import {decrypt,encrypt,toBase64} from '../public/editor-crypto.js';
+import {decrypt,encrypt,toBase64,fromBase64} from '../public/editor-crypto.js';
 import {EDITOR_API} from '../public/editor-api.js';
 import {GALLERY_MEDIA_PATH} from './gallery-limits.js';
+import {POST_BODY_CHARS,POST_DRAFT_PATH} from './post-limits.js';
 export const REPO='Infekted11/arts-angels-north-shore';
 const BRANCH='main',encoder=new TextEncoder(),decoder=new TextDecoder();
 const encode=value=>toBase64(encoder.encode(typeof value==='string'?value:JSON.stringify(value,null,2)+'\n'));
@@ -21,6 +22,10 @@ export class GitHubPosts {
     if(!response.ok)throw new Error(data.error||'Photo upload failed. Your changes remain in the editor.');
     return data;
   }
+  async stagePostBlob(path,content){
+    this.requireConnection();
+    return this.request(`/post/upload?path=${encodeURIComponent(path)}`,{encoding:POST_DRAFT_PATH.test(path)?'utf-8':'base64',content});
+  }
   async connect(session){
     if(!session)throw new Error('Sign in to continue.');this.#session=session;
     try{await this.refresh();}catch(error){this.#session='';throw error;}
@@ -29,7 +34,7 @@ export class GitHubPosts {
   async snapshot(){const data=await this.request('/snapshot');return {...data,files:new Map(data.files)};}
   async readBlob(sha){
     const blob=await this.request(`/blob/${sha}`);
-    const bytes=Uint8Array.from(atob(blob.content.replace(/\s/g,'')),c=>c.charCodeAt(0));
+    const bytes=fromBase64(blob.content.replace(/\s/g,''));
     return JSON.parse(decoder.decode(bytes));
   }
   async refresh(){
@@ -68,13 +73,15 @@ export class GitHubPosts {
     this.requireConnection();
     const previous=input.id?this.open(input.id).post:null;
     const title=input.title?.trim();if(!title||title.length>250)throw new Error('Enter a title of 250 characters or fewer.');
-    if(typeof input.body!=='string'||input.body.length>12000000)throw new Error('This post is too large. Use fewer attachments.');
+    if(typeof input.body!=='string'||input.body.length>POST_BODY_CHARS)throw new Error('This post is too large. Use fewer attachments.');
     const id=previous?.id||crypto.randomUUID(),now=new Date().toISOString();
     const draft={id,title,body:this.clean(input.body),excerpt:'',author:previous?.author||'Arts Angels',date:previous?.date||now.slice(0,10),url:previous?.url||`/${now.slice(0,10).replaceAll('-','/')}/${id}/`,source:previous?.source||`${id}.json`,updatedAt:now};
     const path=`drafts/${id}.json`;
     const expected={[path]:input.revision||null,[`posts/${id}.json`]:this.tree.get(`posts/${id}.json`)||null};
     if(previous?.source?.endsWith('.md'))expected[`posts/${previous.source}`]=this.tree.get(`posts/${previous.source}`)||null;
-    const result=await this.commit('Save encrypted blog draft',[{path,content:encode(await encrypt(draft,this.key,`aans:draft:${id}`))}],expected);
+    const envelope=JSON.stringify(await encrypt(draft,this.key,`aans:draft:${id}`));
+    const staged=await this.stagePostBlob(path,envelope);
+    const result=await this.commit('Save encrypted blog draft',[staged],expected);
     const revision=result.files.get(path);this.drafts.set(id,{post:draft,revision});return {draft,revision};
   }
   async mutate(action,id,revision){
@@ -89,7 +96,7 @@ export class GitHubPosts {
         const match=element.getAttribute(attribute).match(/^data:(image\/(?:png|jpeg|gif|webp)|application\/pdf|text\/plain|application\/vnd.openxmlformats-officedocument.wordprocessingml.document);base64,([a-zA-Z0-9+/=]+)$/);
         if(!match)throw new Error('Unsupported attachment.');
         const ext={'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp','application/pdf':'pdf','text/plain':'txt','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx'}[match[1]];
-        const path=`uploads/${id}/${crypto.randomUUID()}.${ext}`;uploads.push({path:`public/${path}`,content:match[2]});element.setAttribute(attribute,`/${path}`);
+        const path=`uploads/${id}/${crypto.randomUUID()}.${ext}`;uploads.push(await this.stagePostBlob(`public/${path}`,match[2]));element.setAttribute(attribute,`/${path}`);
       }
       post.body=doc.body.innerHTML;post.excerpt=(doc.body.textContent||'').replace(/\s+/g,' ').trim().slice(0,220);
       const usedFiles=new Set([...doc.querySelectorAll('a[href],img[src]')].map(element=>element.getAttribute('href')||element.getAttribute('src')));

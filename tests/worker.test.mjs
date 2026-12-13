@@ -63,3 +63,18 @@ test('prepared uploads pass through unchanged with tiny network chunks',async()=
   const wire=JSON.stringify({encoding:'utf-8',content:'Private plaintext'.repeat(30)});
   await assert.rejects(preparedGalleryUploadStream(new Blob([wire]).stream(),{privatePart:true}),/Invalid/);
 });
+
+test('staged post uploads require sign-in, constrained paths, encrypted drafts and valid receipts',async()=>{
+  const {worker,env,session,github,fetcher}=await mockWorker([]),before=github.head;
+  const draft='drafts/large-post.json',file='public/uploads/large-post/11111111-1111-4111-8111-111111111111.pdf';
+  const upload=(path,content,encoding='utf-8',auth=session)=>fetcher(endpoint+'/post/upload?path='+encodeURIComponent(path),{method:'POST',headers:{Authorization:`Bearer ${auth}`,'Content-Type':'application/json'},body:JSON.stringify({encoding,content})});
+  assert.equal((await upload(draft,'private plaintext')).status,400);
+  assert.equal((await upload('public/editor-app.js','code','base64')).status,400);
+  assert.equal((await upload(file,'JVBERg==','base64','')).status,401);
+  const envelope=JSON.stringify({version:1,iv:btoa('i'.repeat(12)),data:btoa('encrypted'.repeat(40))});
+  const staged=await (await upload(draft,envelope)).json();assert(staged.receipt);assert.equal(github.head,before);
+  const bad=await worker.fetch(post('/commit',{changes:[{...staged,receipt:'forged'}],expected:{[draft]:null}},session),env);assert.equal(bad.status,400);
+  const moved=await worker.fetch(post('/commit',{changes:[{...staged,path:'drafts/other.json'}],expected:{'drafts/other.json':null}},session),env);assert.equal(moved.status,400);
+  const committed=await worker.fetch(post('/commit',{message:'Save encrypted blog draft',changes:[staged],expected:{[draft]:null}},session),env);assert.equal(committed.status,200);
+  assert.equal(github.blobs.get(github.files().get(draft)).toString(),envelope);assert.equal(github.dispatches||0,0);
+});

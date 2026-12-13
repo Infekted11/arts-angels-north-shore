@@ -1,6 +1,7 @@
 import {validateGalleryCategories} from '../public/gallery-model.js';
 import {GALLERY_PHOTO_BYTES,GALLERY_MEDIA_PATH,GALLERY_IMAGE_PATH} from '../editor/gallery-limits.js';
 import {galleryUploadStream,preparedGalleryUploadStream} from './gallery-upload.js';
+import {POST_FILE_BYTES,POST_DRAFT_WIRE_BYTES,POST_DRAFT_PATH,POST_FILE_PATH} from '../editor/post-limits.js';
 const REPO='Infekted11/arts-angels-north-shore',BRANCH='main';
 const ORIGINS=new Set(['https://artsangelsns.org','https://infekted11.github.io']);
 const encoder=new TextEncoder();
@@ -42,7 +43,7 @@ export function validateChanges(changes,expected){
     seen.add(change.path);
     if(!Object.hasOwn(expected,change.path))throw new Error('A revision is required for every changed file.');
     if(change.sha!==undefined){
-      if(change.content!==undefined||!(GALLERY_MEDIA_PATH.test(change.path)||GALLERY_IMAGE_PATH.test(change.path))||!/^[a-f0-9]{40}$/.test(change.sha)||typeof change.receipt!=='string')throw new Error('Invalid staged photo.');
+      if(change.content!==undefined||!(GALLERY_MEDIA_PATH.test(change.path)||GALLERY_IMAGE_PATH.test(change.path)||POST_DRAFT_PATH.test(change.path)||POST_FILE_PATH.test(change.path))||!/^[a-f0-9]{40}$/.test(change.sha)||typeof change.receipt!=='string')throw new Error('Invalid staged upload.');
       continue;
     }
     if(change.content===null){if(change.path==='gallery/draft.json'||change.path==='public/gallery/photos.json')throw new Error('Save an empty gallery instead of deleting its catalog.');continue;}
@@ -104,17 +105,17 @@ export function createWorker(fetchGitHub=fetch){
         }catch{return {status:'failed',error:'Unable to reach GitHub to start deployment.'};}
       };
       if(path==='/deploy'&&request.method==='POST')return json({deployment:await deploy()});
-      if(path==='/gallery/upload'&&request.method==='POST'){
+      if((path==='/gallery/upload'||path==='/post/upload')&&request.method==='POST'){
         const target=new URL(request.url).searchParams.get('path')||'';
-        const privatePart=GALLERY_MEDIA_PATH.test(target);
-        if(!privatePart&&!GALLERY_IMAGE_PATH.test(target))throw new Error('Invalid gallery upload path.');
-        const prepared=request.headers.get('Content-Type')==='application/vnd.aans.github-blob+json';
-        const limit=(privatePart?8*1024*1024:Math.ceil(GALLERY_PHOTO_BYTES/3)*4)+128;
-        if(Number(request.headers.get('Content-Length'))>limit)return json({error:'Each photo must be 20 MB or smaller.'},413);
-        if(prepared&&(!request.headers.has('Content-Length')||!Number.isSafeInteger(Number(request.headers.get('Content-Length')))))return json({error:'Photo request size is missing. Please reload the editor.'},411);
+        const postUpload=path==='/post/upload',privatePart=postUpload?POST_DRAFT_PATH.test(target):GALLERY_MEDIA_PATH.test(target);
+        if(!privatePart&&!(postUpload?POST_FILE_PATH.test(target):GALLERY_IMAGE_PATH.test(target)))throw new Error('Invalid upload path.');
+        const prepared=postUpload||request.headers.get('Content-Type')==='application/vnd.aans.github-blob+json';
+        const limit=postUpload?(privatePart?POST_DRAFT_WIRE_BYTES:Math.ceil(POST_FILE_BYTES/3)*4+128):(privatePart?8*1024*1024:Math.ceil(GALLERY_PHOTO_BYTES/3)*4)+128;
+        if(Number(request.headers.get('Content-Length'))>limit)return json({error:privatePart?'This draft is too large. Use fewer attachments.':'Each file must be 20 MB or smaller.'},413);
+        if(prepared&&(!request.headers.has('Content-Length')||!Number.isSafeInteger(Number(request.headers.get('Content-Length')))))return json({error:'Upload request size is missing. Please reload the editor.'},411);
         const stream=prepared?await preparedGalleryUploadStream(request.body,{privatePart}):galleryUploadStream(request.body,{privatePart,legacy:privatePart&&!request.headers.get('Content-Type')?.startsWith('application/json'),limit});
         const uploaded=await fetchGitHub(`https://api.github.com/repos/${REPO}/git/blobs`,{method:'POST',headers:{Authorization:`Bearer ${env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'Arts-Angels-Editor'},body:stream,duplex:'half'});
-        if(!uploaded.ok)throw new Error('GitHub could not upload this photo. Try again.');
+        if(!uploaded.ok)throw new Error('GitHub could not upload this file. Try again.');
         const response=await uploaded.json();
         return json({path:target,sha:response.sha,receipt:await receiptFor(target,response.sha)});
       }
@@ -133,7 +134,7 @@ export function createWorker(fetchGitHub=fetch){
         if(Number(request.headers.get('Content-Length'))>18000000)return json({error:'Post is too large.'},413);
         const raw=await request.text();if(raw.length>18000000)return json({error:'Post is too large.'},413);
         const {changes,expected,message}=JSON.parse(raw);validateChanges(changes,expected);
-        for(const change of changes)if(change.sha!==undefined&&!equal(change.receipt,await receiptFor(change.path,change.sha)))throw new Error('Invalid photo upload receipt. Upload this photo again.');
+        for(const change of changes)if(change.sha!==undefined&&!equal(change.receipt,await receiptFor(change.path,change.sha)))throw new Error('Invalid upload receipt. Upload this file again.');
         const current=await snapshot(),files=new Map(current.files);
         for(const [path,sha] of Object.entries(expected))if((files.get(path)||null)!==sha)return json({error:'This post changed in another window. Reopen it before saving.'},409);
         const tree=[];

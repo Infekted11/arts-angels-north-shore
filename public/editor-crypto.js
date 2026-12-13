@@ -1,6 +1,6 @@
 const encoder=new TextEncoder(),decoder=new TextDecoder();
-export const toBase64=bytes=>{let value='';for(let i=0;i<bytes.length;i+=32768)value+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(value);};
-export const fromBase64=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0));
+export const toBase64=bytes=>{if(bytes.toBase64)return bytes.toBase64();let value='';for(let i=0;i<bytes.length;i+=32768)value+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(value);};
+export const fromBase64=value=>{if(Uint8Array.fromBase64)return Uint8Array.fromBase64(value);const binary=atob(value),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes;};
 export async function deriveKey(password,kdf){
   if(kdf.name!=='PBKDF2'||kdf.iterations!==600000)throw new Error('Unsupported editor encryption.');
   const material=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);

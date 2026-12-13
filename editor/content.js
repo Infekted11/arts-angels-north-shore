@@ -1,9 +1,10 @@
 const FILE_ICON='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h6"/></svg>';
 const TRASH_ICON='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>';
+import {POST_FILE_BYTES} from './post-limits.js';
 const fileURL=value=>/^(?:data:(?:image\/|application\/|text\/)|.*\/uploads\/)/i.test(value||'');
 const attachmentTypes={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',pdf:'application/pdf',txt:'text/plain',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
 export function attachmentType(file){
-  if(!file||file.size>3*1024*1024)throw new Error('Choose an image, PDF, text or Word file of 3 MB or less.');
+  if(!file||file.size>POST_FILE_BYTES)throw new Error('Choose an image, PDF, text or Word file of 20 MB or less.');
   if(!file.size)throw new Error('This file is empty. Choose a file with contents.');
   const supplied=(file.type||'').toLowerCase().split(';')[0].trim();
   const type=Object.values(attachmentTypes).includes(supplied)?supplied:

@@ -27,6 +27,9 @@ if(!response.ok)throw new Error('Unable to load posts.');
 const backend=new GitHubPosts({key,seed:await response.json(),clean});
 await backend.connect(session);
 const $=selector=>document.querySelector(selector);
+const fileStatus=document.createElement('p');fileStatus.id='file-status';fileStatus.setAttribute('role','status');fileStatus.hidden=true;$('#attachments').before(fileStatus);
+$('#file').accept+=' ,.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.docx';
+const showFileStatus=text=>{fileStatus.textContent=text;fileStatus.hidden=!text;};
 let current=null,revision=null,published=false,dirty=false,busy=false,savedRange=null;
 let gallery=null;
 const retryDeployment=document.createElement('button');retryDeployment.type='button';retryDeployment.id='retry-deployment';retryDeployment.textContent='Retry site deployment';retryDeployment.hidden=true;$('#message').after(retryDeployment);
@@ -64,6 +67,7 @@ async function library(){
 }
 function updateAttachmentList(){ $('#attachments').hidden=!$('#attachments').children.length; }
 function renderBody(body){
+  showFileStatus('');
   $('#contents').innerHTML=displayBody(body);hydrateAttachments($('#contents'));
   $('#attachments').replaceChildren(...$('#contents').querySelectorAll('.editor-attachment'));
   for(const paragraph of $('#contents').querySelectorAll('p'))if(!paragraph.textContent.trim()&&!paragraph.querySelector('img,iframe,hr'))paragraph.remove();
@@ -192,11 +196,14 @@ $('#contents').addEventListener('click',event=>{
 $('#insert-file').addEventListener('mousedown',event=>event.preventDefault());
 $('#insert-file').addEventListener('click',()=>$('#file').click());
 $('#file').addEventListener('change',()=>task(async()=>{
-  const file=$('#file').files[0];if(!file)return;
-  const form=new FormData();form.append('file',file);
-  const attachment=await api('upload',form);
-  const element=attachmentLink(document,attachment.url,attachment.name);
-  $('#attachments').append(element);hydrateAttachments($('#attachments'));updateAttachmentList();edited();$('#file').value='';
+  const file=$('#file').files[0];$('#file').value='';if(!file)return;
+  showFileStatus(`Attaching ${file.name}…`);
+  try{
+    const form=new FormData();form.append('file',file);
+    const attachment=await api('upload',form);
+    const element=attachmentLink(document,attachment.url,attachment.name);
+    $('#attachments').append(element);hydrateAttachments($('#attachments'));updateAttachmentList();edited();showFileStatus(`Attached ${file.name}. Save draft or Publish to keep it.`);
+  }catch(error){showFileStatus(error.message);fileStatus.scrollIntoView({block:'nearest'});throw error;}
 }));
 
 gallery=mountGalleryEditor({backend,base,task,message,onBack:library});

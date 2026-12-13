@@ -80,3 +80,19 @@ test('existing JSON posts survive connecting, publishing another post and reopen
     assert.equal(reopened.open(saved.draft.id).published,true);
   }finally{globalThis.fetch=originalFetch;globalThis.DOMParser=originalParser;}
 });
+
+test('multiple large post attachments save and publish without putting file bodies in commit requests',async()=>{
+  const key=await deriveKey('test password',kdf),server=await mockWorker(seed),originalFetch=globalThis.fetch,originalParser=globalThis.DOMParser;
+  const commits=[];
+  globalThis.fetch=(url,options)=>{if(url.endsWith('/commit'))commits.push(options.body.length);return server.fetcher(url,options);};
+  globalThis.DOMParser=class {parseFromString(html){return parseHTML('<html><body>'+html+'</body></html>').document;}};
+  try{
+    const posts=new GitHubPosts({key,seed,clean:html=>html});await posts.connect(server.session);
+    const bytes=Math.floor(2.7*1024*1024),file=Buffer.alloc(bytes,65).toString('base64');
+    const saved=await posts.save({title:'Large files',body:['first','second','third'].map(name=>`<p><a class="post-attachment" href="data:application/pdf;base64,${file}">${name}.pdf</a></p>`).join('')});
+    await posts.mutate('publish',saved.draft.id,saved.revision);
+    assert(commits.every(length=>length<10000));
+    const uploads=[...server.github.files().keys()].filter(path=>path.startsWith('public/uploads/'));
+    assert.equal(uploads.length,3);for(const path of uploads)assert.equal(server.github.blobs.get(server.github.files().get(path)).length,bytes);
+  }finally{globalThis.fetch=originalFetch;globalThis.DOMParser=originalParser;}
+});
