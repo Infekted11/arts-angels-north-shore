@@ -1,4 +1,214 @@
-// ../../../../Desktop/AANS/node_modules/dompurify/dist/purify.es.mjs
+// public/editor-crypto.js
+var encoder = new TextEncoder();
+var decoder = new TextDecoder();
+var toBase64 = (bytes) => {
+  if (bytes.toBase64) return bytes.toBase64();
+  let value = "";
+  for (let i = 0; i < bytes.length; i += 32768) value += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(value);
+};
+var fromBase64 = (value) => {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(value);
+  const binary = atob(value), bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+};
+async function encrypt(value, key, context4) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context4) }, key, encoder.encode(JSON.stringify(value)));
+  return { version: 1, iv: toBase64(iv), data: toBase64(new Uint8Array(data)) };
+}
+async function decrypt(envelope, key, context4) {
+  if (envelope.version !== 1) throw new Error("Unsupported encrypted file.");
+  const data = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(envelope.iv), additionalData: encoder.encode(context4) }, key, fromBase64(envelope.data));
+  return JSON.parse(decoder.decode(data));
+}
+
+// public/cards-model.js
+function validateCards(value, draft2 = false) {
+  if (value?.version !== 1 || !Array.isArray(value.cards) || value.cards.length > 5)
+    throw new Error("You can have up to five homepage cards.");
+  for (const card of [...value.cards, value.fallback]) {
+    if (typeof card?.title !== "string" || card.title.length > 120 || typeof card.blurb !== "string" || card.blurb.length > 800 || typeof card.photo !== "string" || !draft2 && (!card.title.trim() || !card.blurb.trim()) || !(/^\/(?:assets\/b7f88a4da27add239b02\.jpeg|uploads\/cards\/[a-f0-9-]{36}\.jpg)$/.test(card.photo) || draft2 && (!card.photo || /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(card.photo))))
+      throw new Error("Each card needs a title, blurb and photo. Check the default card too.");
+  }
+  return value;
+}
+
+// editor/original-welcome.json
+var original_welcome_default = {
+  version: 1,
+  cards: [],
+  fallback: {
+    title: "Welcome",
+    blurb: "The Arts Angels at North Shore is a district-wide nonprofit organization dedicated to supporting, celebrating, and strengthening Fine & Performing Arts throughout the North Shore School District. We envision a school community in which every student has the opportunity to discover, develop, and share their creative talents, where families and educators work together to strengthen arts education, and where the Fine and Performing Arts are recognized as an essential part of every child\u2019s education.",
+    photo: "/assets/b7f88a4da27add239b02.jpeg"
+  }
+};
+
+// editor/gallery-limits.js
+var GALLERY_PHOTO_BYTES = 20 * 1024 * 1024;
+var GALLERY_BATCH_BYTES = 200 * 1024 * 1024;
+var GALLERY_BATCH_COUNT = 50;
+var GALLERY_PART_BYTES = 3 * 1024 * 1024;
+var GALLERY_MEDIA_PATH = /^gallery\/media\/[a-f0-9-]{36}\/[0-9]{1,2}\.json$/;
+
+// editor/gallery-image.js
+var GALLERY_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,image/heic,image/heif,.heic,.heif";
+var standardTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+var isHeic = (file) => /^image\/hei[cf](?:-sequence)?$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+async function prepareGalleryImage(file, onConvert = () => {
+}) {
+  if (file.size < 1 || file.size > GALLERY_PHOTO_BYTES || !isHeic(file) && !standardTypes.includes(file.type)) {
+    throw new Error("Choose PNG, JPEG, GIF, WebP, HEIC or HEIF photos of 20 MB or smaller each.");
+  }
+  if (isHeic(file)) {
+    onConvert(file.name);
+    try {
+      const decoderURL = new URL("./editor-heic.js", import.meta.url).href;
+      const { heicTo } = await import(decoderURL);
+      const jpeg = await heicTo({ blob: file, type: "image/jpeg", quality: 0.9 });
+      file = new File([jpeg], file.name.replace(/\.(heic|heif)$/i, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified });
+    } catch {
+      throw new Error(`${file.name} could not be converted. Try exporting it as a JPEG and uploading again.`);
+    }
+    if (file.size > GALLERY_PHOTO_BYTES) throw new Error(`${file.name} is larger than 20 MB after conversion. Choose a smaller photo.`);
+  }
+  const preview = URL.createObjectURL(file), image = new Image();
+  try {
+    image.src = preview;
+    await image.decode();
+  } catch {
+    throw new Error(`${file.name} could not be opened as an image.`);
+  } finally {
+    URL.revokeObjectURL(preview);
+  }
+  return file;
+}
+
+// editor/cards.js
+var live = "public/cards.json";
+var draft = "cards/draft.json";
+var context = "aans:cards:v1";
+async function resize(file) {
+  const bitmap = await createImageBitmap(await prepareGalleryImage(file));
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.86);
+}
+function mountCardsEditor({ backend, base, task, message }) {
+  const section = document.createElement("section");
+  section.id = "cards-workspace";
+  section.hidden = true;
+  document.querySelector("main").append(section);
+  let value, expected, dirty = false;
+  const previews = /* @__PURE__ */ new Map();
+  async function save(publish = false) {
+    const next = structuredClone(validateCards(value, true));
+    const changes = [];
+    if (publish) {
+      for (const card of [...next.cards, next.fallback]) {
+        if (!card.photo.startsWith("data:")) continue;
+        const path = "public/uploads/cards/" + crypto.randomUUID() + ".jpg";
+        changes.push(await backend.stagePostBlob(path, card.photo.split(",")[1]));
+        previews.set("/" + path.slice(7), card.photo);
+        card.photo = "/" + path.slice(7);
+      }
+      changes.push({ path: live, content: toBase64(new TextEncoder().encode(JSON.stringify(validateCards(next)))) });
+    }
+    changes.push(await backend.stagePostBlob(draft, JSON.stringify(await encrypt(next, backend.key, context))));
+    const result = await backend.commit(publish ? "Publish cards" : "Save encrypted cards draft", changes, { ...expected });
+    for (const [path, sha] of result.files) if (path in expected) expected[path] = sha;
+    value.cards.forEach((card, i) => card.photo = next.cards[i].photo);
+    value.fallback.photo = next.fallback.photo;
+    dirty = false;
+    message(publish ? "Cards published." : "Cards draft saved.");
+  }
+  function render() {
+    section.innerHTML = `<div class="library-heading"><h1>Cards</h1><span>${value.cards.length} of 5</span></div>
+      <p>Cards appear in this order and rotate every five seconds. Publish to update the homepage.</p>
+      <div class="card-fields"></div>
+      <button type="button" id="add-card">+ New card</button>
+      <details><summary>Default card</summary><p>Shown only when there are no cards. The Welcome banner stays above this photo and blurb.</p></details>
+      <div class="cards-actions"><button id="save-cards">Save draft</button><button id="publish-cards">Publish cards</button></div>`;
+    const add = section.querySelector("#add-card");
+    add.hidden = value.cards.length >= 5;
+    add.onclick = () => {
+      value.cards.push({ title: "", blurb: "", photo: "" });
+      dirty = true;
+      render();
+      section.querySelector(".card-fields fieldset:last-child input").focus();
+    };
+    section.querySelector("#save-cards").onclick = () => task(() => save());
+    section.querySelector("#publish-cards").onclick = () => task(() => save(true));
+    function fields(card, index) {
+      const fallback = index === void 0;
+      const box = document.createElement("fieldset");
+      box.innerHTML = `<legend>${fallback ? "Default" : "Card " + (index + 1)}</legend>
+        <label>Title<input maxlength="120"></label>
+        <label>Blurb<textarea maxlength="800" rows="4"></textarea></label>
+        <img alt="Photo preview"><label>Photo<input type="file" accept="${GALLERY_ACCEPT}"></label>
+        <button type="button">${fallback ? "Restore Welcome" : "Delete card"}</button>`;
+      for (const [key, input] of [["title", box.querySelector("input")], ["blurb", box.querySelector("textarea")]]) {
+        input.value = card[key];
+        input.oninput = () => {
+          card[key] = input.value;
+          dirty = true;
+        };
+      }
+      const img = box.querySelector("img");
+      img.hidden = !card.photo;
+      if (card.photo) img.src = previews.get(card.photo) || (card.photo.startsWith("/") ? new URL(card.photo.slice(1), base) : card.photo);
+      const picker = box.querySelector("[type=file]");
+      picker.onchange = () => task(async () => {
+        if (!picker.files.length) return;
+        const file = picker.files[0];
+        picker.value = "";
+        card.photo = await resize(file);
+        dirty = true;
+        img.src = card.photo;
+        img.hidden = false;
+      });
+      box.querySelector("button").onclick = () => {
+        if (!confirm(fallback ? "Restore the original Welcome card?" : "Delete this card from the draft?")) return;
+        if (fallback) value.fallback = structuredClone(original_welcome_default.fallback);
+        else value.cards.splice(index, 1);
+        dirty = true;
+        render();
+      };
+      section.querySelector(fallback ? "details" : ".card-fields").append(box);
+    }
+    value.cards.forEach(fields);
+    fields(value.fallback);
+    section.querySelector("details").open = !value.cards.length;
+  }
+  return {
+    async show() {
+      if (!value) {
+        const { files } = await backend.snapshot();
+        expected = { [live]: files.get(live) || null, [draft]: files.get(draft) || null };
+        value = expected[draft] ? validateCards(await decrypt(await backend.readBlob(expected[draft]), backend.key, context), true) : expected[live] ? validateCards(await backend.readBlob(expected[live])) : structuredClone(original_welcome_default);
+        render();
+      }
+      section.hidden = false;
+    },
+    hide() {
+      section.hidden = true;
+    },
+    async saveIfDirty() {
+      if (dirty) await save();
+    }
+  };
+}
+
+// node_modules/dompurify/dist/purify.es.mjs
 function _OverloadYield(e, d) {
   this.v = e, this.k = d;
 }
@@ -1547,10 +1757,10 @@ function createDOMPurify() {
       return original;
     };
     for (let round = 0; ; round++) {
-      const live = _collectLiveNodes(root);
+      const live2 = _collectLiveNodes(root);
       const containers = [root];
       let pending = false;
-      arrayForEach(live, (node) => {
+      arrayForEach(live2, (node) => {
         if (_readNodeType(node) === NODE_TYPE.documentFragment) arrayPush(containers, node);
         else if (!pending && !setHas(visited, node)) pending = setHas(getOriginal(), node);
       });
@@ -2170,47 +2380,14 @@ function createDOMPurify() {
 }
 var purify_default = createDOMPurify();
 
-// public/editor-crypto.js
-var encoder = new TextEncoder();
-var decoder = new TextDecoder();
-var toBase64 = (bytes) => {
-  if (bytes.toBase64) return bytes.toBase64();
-  let value = "";
-  for (let i = 0; i < bytes.length; i += 32768) value += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  return btoa(value);
-};
-var fromBase64 = (value) => {
-  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(value);
-  const binary = atob(value), bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-};
-async function encrypt(value, key, context3) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context3) }, key, encoder.encode(JSON.stringify(value)));
-  return { version: 1, iv: toBase64(iv), data: toBase64(new Uint8Array(data)) };
-}
-async function decrypt(envelope, key, context3) {
-  if (envelope.version !== 1) throw new Error("Unsupported encrypted file.");
-  const data = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(envelope.iv), additionalData: encoder.encode(context3) }, key, fromBase64(envelope.data));
-  return JSON.parse(decoder.decode(data));
-}
-
 // public/editor-api.js
 var EDITOR_API = "https://arts-angels-editor.artsangelsnorthshore.workers.dev";
-
-// editor/gallery-limits.js
-var GALLERY_PHOTO_BYTES = 20 * 1024 * 1024;
-var GALLERY_BATCH_BYTES = 200 * 1024 * 1024;
-var GALLERY_BATCH_COUNT = 50;
-var GALLERY_PART_BYTES = 3 * 1024 * 1024;
-var GALLERY_MEDIA_PATH = /^gallery\/media\/[a-f0-9-]{36}\/[0-9]{1,2}\.json$/;
 
 // editor/post-limits.js
 var POST_FILE_BYTES = 20 * 1024 * 1024;
 var POST_BODY_CHARS = 40 * 1024 * 1024;
 var POST_DRAFT_WIRE_BYTES = 80 * 1024 * 1024;
-var POST_DRAFT_PATH = /^(?:drafts\/[a-zA-Z0-9_-]{1,160}\.json|meetings\/draft\.json)$/;
+var POST_DRAFT_PATH = /^(?:drafts\/[a-zA-Z0-9_-]{1,160}\.json|(?:meetings|cards)\/draft\.json)$/;
 
 // editor/github.js
 var encoder2 = new TextEncoder();
@@ -2270,13 +2447,13 @@ var GitHubPosts = class {
   async refresh() {
     this.requireConnection();
     const snapshot = await this.snapshot();
-    const live = new Map(this.seed.filter((p) => snapshot.files.has(`posts/${p.source}`)).map((p) => [p.id, p]));
+    const live2 = new Map(this.seed.filter((p) => snapshot.files.has(`posts/${p.source}`)).map((p) => [p.id, p]));
     const drafts = /* @__PURE__ */ new Map();
     for (const [path, sha] of snapshot.files) {
       if (/^posts\/[^/]+\.json$/.test(path)) {
         const post = await this.readBlob(sha);
-        if (post.unpublished || post.deleted) live.delete(post.id);
-        else live.set(post.id, post);
+        if (post.unpublished || post.deleted) live2.delete(post.id);
+        else live2.set(post.id, post);
       }
       if (/^drafts\/[^/]+\.json$/.test(path)) {
         const id = path.slice(7, -5);
@@ -2285,7 +2462,7 @@ var GitHubPosts = class {
         drafts.set(id, { post, revision: sha });
       }
     }
-    this.live = live;
+    this.live = live2;
     this.drafts = drafts;
     this.tree = snapshot.files;
   }
@@ -2303,15 +2480,15 @@ var GitHubPosts = class {
   list() {
     const all = new Map([...this.live].map(([id, p]) => [id, { ...p, published: true, hasDraft: false }]));
     for (const [id, { post }] of this.drafts) {
-      const live = this.live.get(id);
-      all.set(id, { ...post, published: !!live, hasDraft: !live || live.updatedAt !== post.updatedAt });
+      const live2 = this.live.get(id);
+      all.set(id, { ...post, published: !!live2, hasDraft: !live2 || live2.updatedAt !== post.updatedAt });
     }
     return [...all.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   open(id) {
-    const draft = this.drafts.get(id), live = this.live.get(id);
-    if (!draft && !live) throw new Error("Post not found.");
-    return { post: draft?.post || live, revision: draft?.revision || null, published: !!live };
+    const draft2 = this.drafts.get(id), live2 = this.live.get(id);
+    if (!draft2 && !live2) throw new Error("Post not found.");
+    return { post: draft2?.post || live2, revision: draft2?.revision || null, published: !!live2 };
   }
   async save(input) {
     this.requireConnection();
@@ -2320,16 +2497,16 @@ var GitHubPosts = class {
     if (!title || title.length > 250) throw new Error("Enter a title of 250 characters or fewer.");
     if (typeof input.body !== "string" || input.body.length > POST_BODY_CHARS) throw new Error("This post is too large. Use fewer attachments.");
     const id = previous?.id || crypto.randomUUID(), now = (/* @__PURE__ */ new Date()).toISOString();
-    const draft = { id, title, body: this.clean(input.body), excerpt: "", author: previous?.author || "Arts Angels", date: previous?.date || now.slice(0, 10), url: previous?.url || `/${now.slice(0, 10).replaceAll("-", "/")}/${id}/`, source: previous?.source || `${id}.json`, updatedAt: now };
+    const draft2 = { id, title, body: this.clean(input.body), excerpt: "", author: previous?.author || "Arts Angels", date: previous?.date || now.slice(0, 10), url: previous?.url || `/${now.slice(0, 10).replaceAll("-", "/")}/${id}/`, source: previous?.source || `${id}.json`, updatedAt: now };
     const path = `drafts/${id}.json`;
     const expected = { [path]: input.revision || null, [`posts/${id}.json`]: this.tree.get(`posts/${id}.json`) || null };
     if (previous?.source?.endsWith(".md")) expected[`posts/${previous.source}`] = this.tree.get(`posts/${previous.source}`) || null;
-    const envelope = JSON.stringify(await encrypt(draft, this.key, `aans:draft:${id}`));
+    const envelope = JSON.stringify(await encrypt(draft2, this.key, `aans:draft:${id}`));
     const staged = await this.stagePostBlob(path, envelope);
     const result = await this.commit("Save encrypted blog draft", [staged], expected);
     const revision = result.files.get(path);
-    this.drafts.set(id, { post: draft, revision });
-    return { draft, revision };
+    this.drafts.set(id, { post: draft2, revision });
+    return { draft: draft2, revision };
   }
   async mutate(action, id, revision) {
     this.requireConnection();
@@ -2361,10 +2538,10 @@ var GitHubPosts = class {
     }
     if (action === "unpublish") {
       if (!original) throw new Error("Post is not published.");
-      const draft = entry?.post || original;
-      const result = await this.commit("Unpublish blog post", [{ path: postPath, content: encode({ id, unpublished: true }) }, ...!entry ? [{ path: draftPath, content: encode(await encrypt(draft, this.key, `aans:draft:${id}`)) }] : []], expected);
+      const draft2 = entry?.post || original;
+      const result = await this.commit("Unpublish blog post", [{ path: postPath, content: encode({ id, unpublished: true }) }, ...!entry ? [{ path: draftPath, content: encode(await encrypt(draft2, this.key, `aans:draft:${id}`)) }] : []], expected);
       this.live.delete(id);
-      if (!entry) this.drafts.set(id, { post: draft, revision: result.files.get(draftPath) });
+      if (!entry) this.drafts.set(id, { post: draft2, revision: result.files.get(draftPath) });
       return { revision: this.drafts.get(id).revision, commit: result.commit };
     }
     if (action === "delete") {
@@ -2429,47 +2606,14 @@ function galleryEventKey(event) {
   }
 }
 
-// editor/gallery-image.js
-var GALLERY_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,image/heic,image/heif,.heic,.heif";
-var standardTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
-var isHeic = (file) => /^image\/hei[cf](?:-sequence)?$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
-async function prepareGalleryImage(file, onConvert = () => {
-}) {
-  if (file.size < 1 || file.size > GALLERY_PHOTO_BYTES || !isHeic(file) && !standardTypes.includes(file.type)) {
-    throw new Error("Choose PNG, JPEG, GIF, WebP, HEIC or HEIF photos of 20 MB or smaller each.");
-  }
-  if (isHeic(file)) {
-    onConvert(file.name);
-    try {
-      const decoderURL = new URL("./editor-heic.js", import.meta.url).href;
-      const { heicTo } = await import(decoderURL);
-      const jpeg = await heicTo({ blob: file, type: "image/jpeg", quality: 0.9 });
-      file = new File([jpeg], file.name.replace(/\.(heic|heif)$/i, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified });
-    } catch {
-      throw new Error(`${file.name} could not be converted. Try exporting it as a JPEG and uploading again.`);
-    }
-    if (file.size > GALLERY_PHOTO_BYTES) throw new Error(`${file.name} is larger than 20 MB after conversion. Choose a smaller photo.`);
-  }
-  const preview = URL.createObjectURL(file), image = new Image();
-  try {
-    image.src = preview;
-    await image.decode();
-  } catch {
-    throw new Error(`${file.name} could not be opened as an image.`);
-  } finally {
-    URL.revokeObjectURL(preview);
-  }
-  return file;
-}
-
 // editor/gallery.js
 var GALLERY_PATH = "public/gallery/photos.json";
 var GALLERY_DRAFT = "gallery/draft.json";
-var context = "aans:gallery:v1";
+var context2 = "aans:gallery:v1";
 var encode2 = (value) => toBase64(new TextEncoder().encode(JSON.stringify(value)));
 var imageData = /^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
 var localImage = /^\/(?:assets\/[A-Za-z0-9_-]+|uploads\/gallery\/[a-f0-9-]{36})\.(?:png|jpe?g|gif|webp)$/;
-function validateGallery(value, draft = false) {
+function validateGallery(value, draft2 = false) {
   if (value?.version !== 1 || !Array.isArray(value.photos) || value.photos.length > 200) throw new Error("Invalid gallery.");
   const categories = validateGalleryCategories(value.categories);
   const categoryIds = new Set(categories.map((category) => category.id));
@@ -2480,7 +2624,7 @@ function validateGallery(value, draft = false) {
     ids.add(photo.id);
     if (photo.categoryId !== void 0 && !categoryIds.has(photo.categoryId)) throw new Error("Move photos out of a category before deleting it.");
     if (localImage.test(photo.src)) continue;
-    if (draft && /^draft-image:[a-f0-9-]{36}$/.test(photo.src)) {
+    if (draft2 && /^draft-image:[a-f0-9-]{36}$/.test(photo.src)) {
       const upload = photo.upload;
       if (!upload || photo.src !== "draft-image:" + upload.id || !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(upload.type) || !Number.isSafeInteger(upload.size) || upload.size < 1 || upload.size > GALLERY_PHOTO_BYTES || !Array.isArray(upload.parts) || upload.parts.length && upload.parts.length !== Math.ceil(upload.size / GALLERY_PART_BYTES)) throw new Error("Invalid draft photo.");
       upload.parts.forEach((part, index) => {
@@ -2490,7 +2634,7 @@ function validateGallery(value, draft = false) {
       bytes += upload.size;
       continue;
     }
-    const match = draft && photo.src.match(imageData);
+    const match = draft2 && photo.src.match(imageData);
     if (!match) throw new Error("Choose a PNG, JPEG, GIF or WebP photo.");
     const size = atob(match[2]).length;
     if (size > GALLERY_PHOTO_BYTES) throw new Error("Each photo must be 20 MB or smaller.");
@@ -2522,8 +2666,8 @@ var GitHubGallery = class {
   async open() {
     const { files } = await this.backend.snapshot();
     this.expected = { [GALLERY_PATH]: files.get(GALLERY_PATH) || null, [GALLERY_DRAFT]: files.get(GALLERY_DRAFT) || null };
-    const live = this.expected[GALLERY_PATH] ? validateGallery(await this.backend.readBlob(this.expected[GALLERY_PATH])) : { version: 1, photos: [], categories: [] };
-    this.value = this.expected[GALLERY_DRAFT] ? validateGallery(await decrypt(await this.backend.readBlob(this.expected[GALLERY_DRAFT]), this.backend.key, context), true) : live;
+    const live2 = this.expected[GALLERY_PATH] ? validateGallery(await this.backend.readBlob(this.expected[GALLERY_PATH])) : { version: 1, photos: [], categories: [] };
+    this.value = this.expected[GALLERY_DRAFT] ? validateGallery(await decrypt(await this.backend.readBlob(this.expected[GALLERY_DRAFT]), this.backend.key, context2), true) : live2;
     return structuredClone(this.value);
   }
   addFile(file) {
@@ -2537,7 +2681,7 @@ var GitHubGallery = class {
     const pieces = [];
     for (let index = 0; index < upload.parts.length; index++) {
       const envelope = await this.backend.readBlob(upload.parts[index].sha);
-      const { data } = await decrypt(envelope, this.backend.key, `${context}:${upload.id}:${index}`);
+      const { data } = await decrypt(envelope, this.backend.key, `${context2}:${upload.id}:${index}`);
       pieces.push(fromBase64(data));
     }
     const blob = new Blob(pieces, { type: upload.type });
@@ -2566,13 +2710,13 @@ var GitHubGallery = class {
       for (let offset = 0, index = 0; offset < file.size; offset += GALLERY_PART_BYTES, index++) {
         this.onProgress(`Saving photo ${photoIndex + 1} of ${next.photos.length}\u2026`);
         const data = toBase64(new Uint8Array(await file.slice(offset, offset + GALLERY_PART_BYTES).arrayBuffer()));
-        const envelope = await encrypt({ data }, this.backend.key, `${context}:${upload.id}:${index}`);
+        const envelope = await encrypt({ data }, this.backend.key, `${context2}:${upload.id}:${index}`);
         const item = await this.backend.stageGalleryBlob(`gallery/media/${upload.id}/${index}.json`, JSON.stringify(envelope));
         staged.push(item);
         upload.parts.push({ path: item.path, sha: item.sha });
       }
     }
-    const result = await this.backend.commit("Save encrypted gallery draft", [...staged, { path: GALLERY_DRAFT, content: encode2(await encrypt(next, this.backend.key, context)) }], { ...this.expected });
+    const result = await this.backend.commit("Save encrypted gallery draft", [...staged, { path: GALLERY_DRAFT, content: encode2(await encrypt(next, this.backend.key, context2)) }], { ...this.expected });
     this.expected[GALLERY_DRAFT] = result.files.get(GALLERY_DRAFT);
     this.value = next;
     return structuredClone(next);
@@ -2596,7 +2740,7 @@ var GitHubGallery = class {
       photo.src = "/" + staged.path.slice(7);
       delete photo.upload;
     }
-    const result = await this.backend.commit("Publish gallery", [...uploads, { path: GALLERY_PATH, content: encode2(value) }, { path: GALLERY_DRAFT, content: encode2(await encrypt(value, this.backend.key, context)) }], { ...this.expected });
+    const result = await this.backend.commit("Publish gallery", [...uploads, { path: GALLERY_PATH, content: encode2(value) }, { path: GALLERY_DRAFT, content: encode2(await encrypt(value, this.backend.key, context2)) }], { ...this.expected });
     this.expected = { [GALLERY_PATH]: result.files.get(GALLERY_PATH), [GALLERY_DRAFT]: result.files.get(GALLERY_DRAFT) };
     this.value = value;
     return structuredClone(value);
@@ -2992,7 +3136,7 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
 // public/meetings-model.js
 var isMeetingEvent = (event) => Boolean(event?.meeting || /(?:^|\n)\s*\[meeting\]\s*(?=\n|$)/i.test(event?.description || ""));
 var slidePath = /^\/(?:assets\/[A-Za-z0-9_-]+\.(?:pdf|pptx?)|uploads\/meetings\/[a-f0-9-]{36}\.(?:pdf|pptx?))$/;
-function validateMeeting(meeting, draft = false) {
+function validateMeeting(meeting, draft2 = false) {
   if (!meeting || !/^[A-Za-z0-9_-]{1,80}$/.test(meeting.id) || typeof meeting.title !== "string" || !meeting.title.trim() || meeting.title.length > 250 || typeof meeting.description !== "string" || meeting.description.length > 5e3) throw new Error("Enter a title and an optional description of up to 5,000 characters.");
   const event = meeting.event;
   let url;
@@ -3003,15 +3147,15 @@ function validateMeeting(meeting, draft = false) {
   if (!event || !isMeetingEvent(event) || !event.id || typeof event.title !== "string" || !Number.isFinite(Date.parse(event.start)) || url?.origin !== "https://calendar.google.com" || !/^\/calendar\/event\/?$/.test(url.pathname) || !/^[\w-]{1,2048}$/.test(url.searchParams.get("eid") || "")) throw new Error("Link a calendar event with the [Meeting] tag.");
   if (meeting.slides !== null) {
     const slides = meeting.slides;
-    if (!slides || typeof slides.name !== "string" || !slides.name.trim() || slides.name.length > 250 || typeof slides.url !== "string" || !(slidePath.test(slides.url) || draft && /^data:(?:application\/pdf|application\/vnd.ms-powerpoint|application\/vnd.openxmlformats-officedocument.presentationml.presentation);base64,[A-Za-z0-9+/]+={0,2}$/.test(slides.url))) throw new Error("Upload meeting slides as a PDF, PPT or PPTX file.");
+    if (!slides || typeof slides.name !== "string" || !slides.name.trim() || slides.name.length > 250 || typeof slides.url !== "string" || !(slidePath.test(slides.url) || draft2 && /^data:(?:application\/pdf|application\/vnd.ms-powerpoint|application\/vnd.openxmlformats-officedocument.presentationml.presentation);base64,[A-Za-z0-9+/]+={0,2}$/.test(slides.url))) throw new Error("Upload meeting slides as a PDF, PPT or PPTX file.");
   }
   return meeting;
 }
-function validateMeetings(value, draft = false) {
+function validateMeetings(value, draft2 = false) {
   if (value?.version !== 1 || !Array.isArray(value.meetings) || value.meetings.length > 200) throw new Error("Invalid meetings catalog.");
   const ids = /* @__PURE__ */ new Set();
   for (const meeting of value.meetings) {
-    validateMeeting(meeting, draft);
+    validateMeeting(meeting, draft2);
     if (ids.has(meeting.id)) throw new Error("Duplicate meeting.");
     ids.add(meeting.id);
   }
@@ -3021,7 +3165,7 @@ function validateMeetings(value, draft = false) {
 // editor/meetings.js
 var MEETINGS_PATH = "public/meetings.json";
 var MEETINGS_DRAFT = "meetings/draft.json";
-var context2 = "aans:meetings:v1";
+var context3 = "aans:meetings:v1";
 var encode3 = (value) => toBase64(new TextEncoder().encode(JSON.stringify(value)));
 var types = { pdf: "application/pdf", ppt: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation" };
 async function meetingSlides(file) {
@@ -3037,19 +3181,19 @@ var GitHubMeetings = class {
     const snapshot = await this.backend.snapshot();
     this.expected = Object.fromEntries([MEETINGS_PATH, MEETINGS_DRAFT].map((path) => [path, snapshot.files.get(path) || null]));
     this.live = this.expected[MEETINGS_PATH] ? validateMeetings(await this.backend.readBlob(this.expected[MEETINGS_PATH])) : { version: 1, meetings: [] };
-    this.value = this.expected[MEETINGS_DRAFT] ? validateMeetings(await decrypt(await this.backend.readBlob(this.expected[MEETINGS_DRAFT]), this.backend.key, context2), true) : structuredClone(this.live);
+    this.value = this.expected[MEETINGS_DRAFT] ? validateMeetings(await decrypt(await this.backend.readBlob(this.expected[MEETINGS_DRAFT]), this.backend.key, context3), true) : structuredClone(this.live);
     return this.value;
   }
-  async write(value, live, message) {
+  async write(value, live2, message) {
     validateMeetings(value, true);
-    const encrypted = JSON.stringify(await encrypt(value, this.backend.key, context2));
+    const encrypted = JSON.stringify(await encrypt(value, this.backend.key, context3));
     const staged = await this.backend.stagePostBlob(MEETINGS_DRAFT, encrypted);
     const changes = [staged];
-    if (live) changes.push({ path: MEETINGS_PATH, content: encode3(validateMeetings(live)) });
+    if (live2) changes.push({ path: MEETINGS_PATH, content: encode3(validateMeetings(live2)) });
     const result = await this.backend.commit(message, changes, { ...this.expected });
     for (const [path, sha] of result.files) if (path in this.expected) this.expected[path] = sha;
     this.value = value;
-    if (live) this.live = live;
+    if (live2) this.live = live2;
   }
   async save(meeting) {
     validateMeeting(meeting, true);
@@ -3067,19 +3211,19 @@ var GitHubMeetings = class {
       meeting.slides.url = "/" + path.slice(7);
     }
     const value = { ...this.value, meetings: this.value.meetings.map((m) => m.id === id ? meeting : m) };
-    const live = { version: 1, meetings: [...this.live.meetings.filter((m) => m.id !== id), meeting] };
-    const encrypted = JSON.stringify(await encrypt(value, this.backend.key, context2));
+    const live2 = { version: 1, meetings: [...this.live.meetings.filter((m) => m.id !== id), meeting] };
+    const encrypted = JSON.stringify(await encrypt(value, this.backend.key, context3));
     const staged = await this.backend.stagePostBlob(MEETINGS_DRAFT, encrypted);
-    const result = await this.backend.commit("Publish meeting", [...upload ? [upload] : [], staged, { path: MEETINGS_PATH, content: encode3(validateMeetings(live)) }], { ...this.expected });
+    const result = await this.backend.commit("Publish meeting", [...upload ? [upload] : [], staged, { path: MEETINGS_PATH, content: encode3(validateMeetings(live2)) }], { ...this.expected });
     for (const [path, sha] of result.files) if (path in this.expected) this.expected[path] = sha;
     this.value = value;
-    this.live = live;
+    this.live = live2;
     return meeting;
   }
   async remove(id, permanent = false) {
     const value = permanent ? { ...this.value, meetings: this.value.meetings.filter((m) => m.id !== id) } : this.value;
-    const live = { ...this.live, meetings: this.live.meetings.filter((m) => m.id !== id) };
-    await this.write(value, live, permanent ? "Delete meeting" : "Unpublish meeting");
+    const live2 = { ...this.live, meetings: this.live.meetings.filter((m) => m.id !== id) };
+    await this.write(value, live2, permanent ? "Delete meeting" : "Unpublish meeting");
   }
 };
 function mountMeetingsEditor({ backend, base, task, message }) {
@@ -3176,9 +3320,9 @@ function mountMeetingsEditor({ backend, base, task, message }) {
     for (const meeting of meetings) {
       const button = document.createElement("button");
       button.className = "post-card";
-      const live = store.live.meetings.find((m) => m.id === meeting.id), badge = document.createElement("span");
+      const live2 = store.live.meetings.find((m) => m.id === meeting.id), badge = document.createElement("span");
       badge.className = "badge";
-      badge.textContent = live ? JSON.stringify(live) === JSON.stringify(meeting) ? "Published" : "Published \xB7 Draft changes" : "Draft";
+      badge.textContent = live2 ? JSON.stringify(live2) === JSON.stringify(meeting) ? "Published" : "Published \xB7 Draft changes" : "Draft";
       const title = document.createElement("h2");
       title.textContent = meeting.title;
       const date = document.createElement("p");
@@ -3395,7 +3539,7 @@ async function startEditor({ key, base, session }) {
     fileStatus.hidden = !text2;
   };
   let current = null, revision = null, published = false, dirty = false, busy = false, savedRange = null;
-  let gallery = null, meetings = null;
+  let gallery = null, meetings = null, cards = null;
   let activeTab = "news";
   function selectEditorTab(name) {
     activeTab = name;
@@ -3431,7 +3575,7 @@ async function startEditor({ key, base, session }) {
   }
   function setBusy(value) {
     busy = value;
-    document.querySelectorAll("#post-form button,#back,#logout,#manage-gallery,#gallery-workspace button,#gallery-workspace input,#gallery-workspace select,#editor-tabs button,#meetings-workspace button,#meetings-workspace input,#meetings-workspace textarea").forEach((b) => b.disabled = value || b.dataset.locked === "true");
+    document.querySelectorAll("#post-form button,#back,#logout,#manage-gallery,#gallery-workspace button,#gallery-workspace input,#gallery-workspace select,#editor-tabs button,#cards-workspace :is(button,input,textarea),#meetings-workspace button,#meetings-workspace input,#meetings-workspace textarea").forEach((b) => b.disabled = value || b.dataset.locked === "true");
     $("#unpublish").hidden = !published;
     $("#delete").hidden = !current;
   }
@@ -3462,6 +3606,7 @@ async function startEditor({ key, base, session }) {
     } else message("Changes remain saved. " + deployment.error);
   }));
   async function library() {
+    cards?.hide();
     gallery?.hide();
     meetings?.hide();
     selectEditorTab("news");
@@ -3588,6 +3733,7 @@ async function startEditor({ key, base, session }) {
     if (dirty) await save();
     await gallery.saveIfDirty();
     await meetings.saveIfDirty();
+    await cards.saveIfDirty();
     location.reload();
   }));
   window.addEventListener("beforeunload", (event) => {
@@ -3766,11 +3912,12 @@ async function startEditor({ key, base, session }) {
     }
   }));
   gallery = mountGalleryEditor({ backend, base, task, message, onBack: library });
+  cards = mountCardsEditor({ backend, base, task, message });
   meetings = mountMeetingsEditor({ backend, base, task, message });
   const tabs = document.createElement("nav");
   tabs.id = "editor-tabs";
   tabs.setAttribute("aria-label", "Editor sections");
-  for (const [name, label] of [["news", "News"], ["gallery", "Gallery"], ["meetings", "Meetings"]]) {
+  for (const [name, label] of [["news", "News"], ["gallery", "Gallery"], ["meetings", "Meetings"], ["cards", "Cards"]]) {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.editorTab = name;
@@ -3781,15 +3928,12 @@ async function startEditor({ key, base, session }) {
         if (dirty) await save();
         await gallery.saveIfDirty();
         await meetings.saveIfDirty();
+        await cards.saveIfDirty();
         if (name === "news") await library();
         else {
-          if (name === "gallery") {
-            await gallery.show();
-            meetings.hide();
-          } else {
-            await meetings.show();
-            gallery.hide();
-          }
+          const sections = { gallery, meetings, cards };
+          await sections[name].show();
+          for (const [tab, section] of Object.entries(sections)) if (tab !== name) section.hide();
           $("#library").hidden = true;
           $("#workspace").hidden = true;
         }

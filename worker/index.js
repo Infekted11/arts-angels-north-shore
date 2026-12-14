@@ -1,3 +1,4 @@
+import {validateCards} from '../public/cards-model.js';
 import {validateMeetings} from '../public/meetings-model.js';
 import {validateGalleryCategories} from '../public/gallery-model.js';
 import {GALLERY_PHOTO_BYTES,GALLERY_MEDIA_PATH,GALLERY_IMAGE_PATH} from '../editor/gallery-limits.js';
@@ -29,7 +30,7 @@ export async function verifySession(token,secret,now=Date.now()){
 }
 function allowedPath(path,content){
   if(typeof path!=='string')return false;
-  if(path==='gallery/draft.json'||path==='public/gallery/photos.json'||path==='meetings/draft.json'||path==='public/meetings.json')return true;
+  if(path==='gallery/draft.json'||path==='public/gallery/photos.json'||path==='cards/draft.json'||path==='meetings/draft.json'||path==='public/cards.json'||path==='public/meetings.json')return true;
   if(GALLERY_MEDIA_PATH.test(path))return true;
   if(/^drafts\/[a-zA-Z0-9_-]{1,160}\.json$/.test(path))return true;
   if(/^posts\/[a-zA-Z0-9_-]{1,160}\.json$/.test(path))return true;
@@ -47,12 +48,14 @@ export function validateChanges(changes,expected){
       if(change.content!==undefined||!(GALLERY_MEDIA_PATH.test(change.path)||GALLERY_IMAGE_PATH.test(change.path)||POST_DRAFT_PATH.test(change.path)||POST_FILE_PATH.test(change.path))||!/^[a-f0-9]{40}$/.test(change.sha)||typeof change.receipt!=='string')throw new Error('Invalid staged upload.');
       continue;
     }
-    if(change.content===null){if(change.path==='gallery/draft.json'||change.path==='public/gallery/photos.json'||change.path==='meetings/draft.json'||change.path==='public/meetings.json')throw new Error('Save an empty catalog instead of deleting it.');continue;}
+    if(change.content===null){if(change.path==='gallery/draft.json'||change.path==='public/gallery/photos.json'||change.path==='cards/draft.json'||change.path==='meetings/draft.json'||change.path==='public/cards.json'||change.path==='public/meetings.json')throw new Error('Save an empty catalog instead of deleting it.');continue;}
     if(typeof change.content!=='string'||change.content.length>17000000||!/^[A-Za-z0-9+/]*={0,2}$/.test(change.content))throw new Error('Invalid file contents.');
     if(change.path.endsWith('.json')){
       let value;try{value=JSON.parse(new TextDecoder().decode(unbase64(change.content)));}catch{throw new Error('Invalid JSON file.');}
-      if(change.path.startsWith('drafts/')||change.path==='gallery/draft.json'||change.path==='meetings/draft.json'||GALLERY_MEDIA_PATH.test(change.path)){
+      if(change.path.startsWith('drafts/')||change.path==='gallery/draft.json'||change.path==='cards/draft.json'||change.path==='meetings/draft.json'||GALLERY_MEDIA_PATH.test(change.path)){
         if(value.version!==1||typeof value.iv!=='string'||unbase64(value.iv).length!==12||typeof value.data!=='string'||value.data.length<24||!/^[A-Za-z0-9+/]+={0,2}$/.test(value.data))throw new Error('Drafts must be encrypted.');
+      }else if(change.path==='public/cards.json'){
+        validateCards(value);
       }else if(change.path==='public/meetings.json'){
         validateMeetings(value);
       }else if(change.path==='public/gallery/photos.json'){
@@ -148,9 +151,9 @@ export function createWorker(fetchGitHub=fetch){
         }
         if(!tree.length)return json({files:[]});
         const nextTree=await github('/git/trees',{base_tree:current.treeSha,tree});
-        const commit=await github('/git/commits',{message:['Save encrypted blog draft','Publish blog post','Unpublish blog post','Delete blog post','Save encrypted gallery draft','Publish gallery','Save encrypted meeting draft','Publish meeting','Unpublish meeting','Delete meeting'].includes(message)?message:'Update blog post',tree:nextTree.sha,parents:[current.head]});
+        const commit=await github('/git/commits',{message:['Save encrypted blog draft','Publish blog post','Unpublish blog post','Delete blog post','Save encrypted gallery draft','Publish gallery','Save encrypted meeting draft','Publish meeting','Unpublish meeting','Delete meeting','Publish cards','Save encrypted cards draft'].includes(message)?message:'Update blog post',tree:nextTree.sha,parents:[current.head]});
         await github(`/git/refs/heads/${BRANCH}`,{sha:commit.sha,force:false},'PATCH');
-        const publicChange=changes.some(change=>change.path.startsWith('posts/')||change.path==='public/gallery/photos.json'||change.path==='public/meetings.json');
+        const publicChange=changes.some(change=>change.path.startsWith('posts/')||change.path==='public/gallery/photos.json'||change.path==='public/cards.json'||change.path==='public/meetings.json');
         return json({commit:commit.sha,files:tree.map(item=>[item.path,item.sha]),...(publicChange?{deployment:await deploy()}:{})});
       }
       return json({error:'Not found.'},404);

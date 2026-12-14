@@ -480,3 +480,28 @@ body:has(.google-meet-dialog[open]) { overflow:hidden; }
 .google-meet-dialog .google-meet-information .google-meet-join { background:#111; color:#fff; }
 .google-meet-dialog .google-meet-information .google-meet-join:hover { background:#333; }
 @media(max-width:480px) { .google-meet-dialog { padding:24px; } .google-meet-dialog #google-meet-title { font-size:26px; } }
+
+/* Homepage highlights */
+.card-track { display:grid; overflow:hidden; border-radius:12px; background:#f6f4ef }
+.card-track article { grid-area:1/1; min-width:0; display:grid; grid-template-columns:48% 1fr; align-items:center; overflow-wrap:anywhere }
+.card-track img { width:100%; height:100%; min-height:340px; object-fit:cover; contain:size }
+.card-track article div { padding:clamp(20px,4vw,56px) }
+.card-track h1 { margin:0 0 16px; font-size:clamp(2rem,4vw,3.5rem); line-height:1.1 }
+.card-track p { margin:0; white-space:pre-line }
+.card-footer,.card-controls { display:flex; align-items:center }
+.card-footer { justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:16px }
+.card-controls button { width:30px; height:38px; display:grid; place-items:center; padding:0; border:0; background:none; color:#222; cursor:pointer }
+.card-controls [aria-current]::before { content:""; width:9px; height:9px; border-radius:50%; background:#bbb }
+.card-controls [aria-current=true]::before { background:#111; width:12px; height:12px }
+@media(prefers-reduced-motion:no-preference){ .card-track article { transition:transform .55s ease } }
+@media(max-width:700px){
+  .card-track article { grid-template-columns:1fr; grid-template-rows: auto 1fr; align-items:start }
+  .card-track img { height:55vw; min-height:0 }
+  .card-footer { justify-content:center; flex-direction:column-reverse }
+}
+
+/* Restore the WordPress block spacing inside the original Welcome layout. */
+#home-cards > .wp-block-spacer,
+#home-cards > .wp-block-spacer + .wp-block-columns {
+  margin-block-start: var(--wp--style--block-gap, 24px);
+}
