@@ -51,6 +51,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+      - name: Allow GitHub to index the Pages artifact
+        run: sleep 20
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
