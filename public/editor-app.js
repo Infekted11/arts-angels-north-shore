@@ -2185,14 +2185,14 @@ var fromBase64 = (value) => {
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 };
-async function encrypt(value, key, context2) {
+async function encrypt(value, key, context3) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context2) }, key, encoder.encode(JSON.stringify(value)));
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context3) }, key, encoder.encode(JSON.stringify(value)));
   return { version: 1, iv: toBase64(iv), data: toBase64(new Uint8Array(data)) };
 }
-async function decrypt(envelope, key, context2) {
+async function decrypt(envelope, key, context3) {
   if (envelope.version !== 1) throw new Error("Unsupported encrypted file.");
-  const data = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(envelope.iv), additionalData: encoder.encode(context2) }, key, fromBase64(envelope.data));
+  const data = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(envelope.iv), additionalData: encoder.encode(context3) }, key, fromBase64(envelope.data));
   return JSON.parse(decoder.decode(data));
 }
 
@@ -2210,7 +2210,7 @@ var GALLERY_MEDIA_PATH = /^gallery\/media\/[a-f0-9-]{36}\/[0-9]{1,2}\.json$/;
 var POST_FILE_BYTES = 20 * 1024 * 1024;
 var POST_BODY_CHARS = 40 * 1024 * 1024;
 var POST_DRAFT_WIRE_BYTES = 80 * 1024 * 1024;
-var POST_DRAFT_PATH = /^drafts\/[a-zA-Z0-9_-]{1,160}\.json$/;
+var POST_DRAFT_PATH = /^(?:drafts\/[a-zA-Z0-9_-]{1,160}\.json|meetings\/draft\.json)$/;
 
 // editor/github.js
 var encoder2 = new TextEncoder();
@@ -2988,6 +2988,293 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
   } };
 }
 
+// public/meetings-model.js
+var isMeetingEvent = (event) => Boolean(event?.meeting || /(?:^|\n)\s*\[meeting\]\s*(?=\n|$)/i.test(event?.description || ""));
+var slidePath = /^\/(?:assets\/[A-Za-z0-9_-]+\.(?:pdf|pptx?)|uploads\/meetings\/[a-f0-9-]{36}\.(?:pdf|pptx?))$/;
+function validateMeeting(meeting, draft = false) {
+  if (!meeting || !/^[A-Za-z0-9_-]{1,80}$/.test(meeting.id) || typeof meeting.title !== "string" || !meeting.title.trim() || meeting.title.length > 250 || typeof meeting.description !== "string" || meeting.description.length > 5e3) throw new Error("Enter a title and an optional description of up to 5,000 characters.");
+  const event = meeting.event;
+  let url;
+  try {
+    url = new URL(event?.url);
+  } catch {
+  }
+  if (!event || !isMeetingEvent(event) || !event.id || typeof event.title !== "string" || !Number.isFinite(Date.parse(event.start)) || url?.origin !== "https://calendar.google.com" || !/^\/calendar\/event\/?$/.test(url.pathname) || !/^[\w-]{1,2048}$/.test(url.searchParams.get("eid") || "")) throw new Error("Link a calendar event with the [Meeting] tag.");
+  if (meeting.slides !== null) {
+    const slides = meeting.slides;
+    if (!slides || typeof slides.name !== "string" || !slides.name.trim() || slides.name.length > 250 || typeof slides.url !== "string" || !(slidePath.test(slides.url) || draft && /^data:(?:application\/pdf|application\/vnd.ms-powerpoint|application\/vnd.openxmlformats-officedocument.presentationml.presentation);base64,[A-Za-z0-9+/]+={0,2}$/.test(slides.url))) throw new Error("Upload meeting slides as a PDF, PPT or PPTX file.");
+  }
+  return meeting;
+}
+function validateMeetings(value, draft = false) {
+  if (value?.version !== 1 || !Array.isArray(value.meetings) || value.meetings.length > 200) throw new Error("Invalid meetings catalog.");
+  const ids = /* @__PURE__ */ new Set();
+  for (const meeting of value.meetings) {
+    validateMeeting(meeting, draft);
+    if (ids.has(meeting.id)) throw new Error("Duplicate meeting.");
+    ids.add(meeting.id);
+  }
+  return value;
+}
+
+// editor/meetings.js
+var MEETINGS_PATH = "public/meetings.json";
+var MEETINGS_DRAFT = "meetings/draft.json";
+var context2 = "aans:meetings:v1";
+var encode3 = (value) => toBase64(new TextEncoder().encode(JSON.stringify(value)));
+var types = { pdf: "application/pdf", ppt: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation" };
+async function meetingSlides(file) {
+  const ext = file.name.split(".").pop().toLowerCase();
+  if (!types[ext] || !file.size || file.size > 20 * 1024 * 1024 || file.name.length > 250) throw new Error("Choose a PDF, PPT or PPTX file of up to 20 MB.");
+  return { name: file.name, url: `data:${types[ext]};base64,${toBase64(new Uint8Array(await file.arrayBuffer()))}` };
+}
+var GitHubMeetings = class {
+  constructor(backend) {
+    this.backend = backend;
+  }
+  async load() {
+    const snapshot = await this.backend.snapshot();
+    this.expected = Object.fromEntries([MEETINGS_PATH, MEETINGS_DRAFT].map((path) => [path, snapshot.files.get(path) || null]));
+    this.live = this.expected[MEETINGS_PATH] ? validateMeetings(await this.backend.readBlob(this.expected[MEETINGS_PATH])) : { version: 1, meetings: [] };
+    this.value = this.expected[MEETINGS_DRAFT] ? validateMeetings(await decrypt(await this.backend.readBlob(this.expected[MEETINGS_DRAFT]), this.backend.key, context2), true) : structuredClone(this.live);
+    return this.value;
+  }
+  async write(value, live, message) {
+    validateMeetings(value, true);
+    const encrypted = JSON.stringify(await encrypt(value, this.backend.key, context2));
+    const staged = await this.backend.stagePostBlob(MEETINGS_DRAFT, encrypted);
+    const changes = [staged];
+    if (live) changes.push({ path: MEETINGS_PATH, content: encode3(validateMeetings(live)) });
+    const result = await this.backend.commit(message, changes, { ...this.expected });
+    for (const [path, sha] of result.files) if (path in this.expected) this.expected[path] = sha;
+    this.value = value;
+    if (live) this.live = live;
+  }
+  async save(meeting) {
+    validateMeeting(meeting, true);
+    const value = { ...this.value, meetings: [...this.value.meetings.filter((m) => m.id !== meeting.id), structuredClone(meeting)] };
+    await this.write(value, null, "Save encrypted meeting draft");
+  }
+  async publish(id) {
+    const meeting = structuredClone(this.value.meetings.find((m) => m.id === id));
+    validateMeeting(meeting, true);
+    let upload;
+    if (meeting.slides?.url.startsWith("data:")) {
+      const ext = meeting.slides.name.split(".").pop().toLowerCase();
+      const path = `public/uploads/meetings/${crypto.randomUUID()}.${ext}`;
+      upload = await this.backend.stagePostBlob(path, meeting.slides.url.split(",")[1]);
+      meeting.slides.url = "/" + path.slice(7);
+    }
+    const value = { ...this.value, meetings: this.value.meetings.map((m) => m.id === id ? meeting : m) };
+    const live = { version: 1, meetings: [...this.live.meetings.filter((m) => m.id !== id), meeting] };
+    const encrypted = JSON.stringify(await encrypt(value, this.backend.key, context2));
+    const staged = await this.backend.stagePostBlob(MEETINGS_DRAFT, encrypted);
+    const result = await this.backend.commit("Publish meeting", [...upload ? [upload] : [], staged, { path: MEETINGS_PATH, content: encode3(validateMeetings(live)) }], { ...this.expected });
+    for (const [path, sha] of result.files) if (path in this.expected) this.expected[path] = sha;
+    this.value = value;
+    this.live = live;
+    return meeting;
+  }
+  async remove(id, permanent = false) {
+    const value = permanent ? { ...this.value, meetings: this.value.meetings.filter((m) => m.id !== id) } : this.value;
+    const live = { ...this.live, meetings: this.live.meetings.filter((m) => m.id !== id) };
+    await this.write(value, live, permanent ? "Delete meeting" : "Unpublish meeting");
+  }
+};
+function mountMeetingsEditor({ backend, base, task, message }) {
+  const store = new GitHubMeetings(backend), section = document.createElement("section");
+  section.id = "meetings-workspace";
+  section.hidden = true;
+  section.innerHTML = `<div id="meetings-library"><div class="library-heading"><h1>Meetings</h1><p id="meetings-count"></p></div><div id="meetings-grid" class="post-grid"></div></div>
+  <div id="meeting-workspace" hidden><div class="workspace-heading"><button id="meeting-back" type="button">\u2190 All meetings</button><span id="meeting-state"></span></div>
+  <form id="meeting-form"><label for="meeting-title">Title</label><input id="meeting-title" maxlength="250" required>
+  <label for="meeting-summary">Description (optional)</label><textarea id="meeting-summary" maxlength="5000" rows="4"></textarea>
+  <label for="meeting-event-search">Linked event \xB7 [Meeting] tag required</label><input id="meeting-event-search" type="search" placeholder="Search meeting events by title or date"><p id="meeting-calendar-status" class="draft-note" role="status"></p><div id="meeting-event-results"></div><p id="meeting-selected-event"></p>
+  <label for="meeting-slides-file">Meeting slides</label><input type="file" id="meeting-slides-file" accept=".pdf,.ppt,.pptx"><p class="draft-note">PDF or PowerPoint, up to 20 MB.</p><div id="meeting-slides-current"></div>
+  <div class="post-actions"><button id="meeting-save" type="submit">Save draft</button><button id="meeting-publish" type="button" class="primary">Publish meeting</button><button id="meeting-unpublish" type="button">Unpublish</button><button id="meeting-delete" type="button" class="danger">Delete</button></div><p class="draft-note">Drafts stay private until published. Published past meetings appear on Events after deployment finishes.</p></form></div>`;
+  document.querySelector("#message").before(section);
+  const $ = (s) => section.querySelector(s);
+  let current = null, dirty = false, events = [], subscription;
+  function edited() {
+    dirty = true;
+    $("#meeting-state").textContent = "Unsaved changes";
+  }
+  function renderSlides() {
+    const holder = $("#meeting-slides-current");
+    holder.replaceChildren();
+    if (!current.slides) return;
+    const link = document.createElement("a");
+    link.textContent = current.slides.name;
+    link.href = current.slides.url.startsWith("/") ? new URL(current.slides.url.slice(1), base).href : current.slides.url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove slides";
+    remove.onclick = () => {
+      current.slides = null;
+      edited();
+      renderSlides();
+    };
+    holder.append(link, remove);
+  }
+  function renderEvents() {
+    const query = $("#meeting-event-search").value.toLowerCase();
+    $("#meeting-event-results").replaceChildren();
+    for (const event of events.filter((e) => (e.title + " " + e.start).toLowerCase().includes(query))) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = event.title + " \xB7 " + window.artsCalendarFeed.when(event);
+      button.onclick = () => {
+        current.event = structuredClone(event);
+        edited();
+        renderSelected();
+      };
+      $("#meeting-event-results").append(button);
+    }
+    if (!$("#meeting-event-results").children.length) $("#meeting-event-results").textContent = "No matching meeting events. Add [Meeting] on its own line in the calendar event description.";
+  }
+  function renderSelected() {
+    $("#meeting-selected-event").textContent = current.event ? "Linked: " + current.event.title + " \xB7 " + (window.artsCalendarFeed?.when(current.event) || current.event.start.slice(0, 10)) : "Select a meeting event.";
+  }
+  async function loadCalendar() {
+    if (subscription) {
+      subscription.refresh();
+      return;
+    }
+    $("#meeting-calendar-status").textContent = "Loading meeting events\u2026";
+    if (!window.artsCalendarFeed) await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = new URL("calendar-feed.js", base).href;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("Unable to load calendar events."));
+      document.head.append(script);
+    });
+    subscription = window.artsCalendarFeed.subscribe((data, saved) => {
+      events = data.events.filter(isMeetingEvent).sort((a, b) => b.start.localeCompare(a.start));
+      $("#meeting-calendar-status").textContent = saved ? "Showing saved calendar events." : "Choose an event with the [Meeting] tag.";
+      if (current) renderEvents();
+    }, (_, hasData) => {
+      $("#meeting-calendar-status").textContent = hasData ? "Live updates are delayed." : "Calendar unavailable. Saved event links are preserved; try reopening Meetings.";
+    });
+  }
+  function library() {
+    current = null;
+    dirty = false;
+    $("#meetings-library").hidden = false;
+    $("#meeting-workspace").hidden = true;
+    const grid = $("#meetings-grid");
+    grid.replaceChildren();
+    const add = document.createElement("button");
+    add.className = "post-card new-post";
+    add.textContent = "+ New meeting";
+    add.onclick = () => task(() => open());
+    grid.append(add);
+    const meetings = [...store.value.meetings].sort((a, b) => b.event.start.localeCompare(a.event.start));
+    $("#meetings-count").textContent = `${meetings.length} meeting${meetings.length === 1 ? "" : "s"}`;
+    for (const meeting of meetings) {
+      const button = document.createElement("button");
+      button.className = "post-card";
+      const live = store.live.meetings.find((m) => m.id === meeting.id), badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = live ? JSON.stringify(live) === JSON.stringify(meeting) ? "Published" : "Published \xB7 Draft changes" : "Draft";
+      const title = document.createElement("h2");
+      title.textContent = meeting.title;
+      const date = document.createElement("p");
+      date.textContent = meeting.event.start.slice(0, 10);
+      button.append(badge, title, date);
+      button.onclick = () => task(() => open(meeting));
+      grid.append(button);
+    }
+  }
+  function open(meeting) {
+    current = structuredClone(meeting || { id: crypto.randomUUID(), title: "", description: "", event: null, slides: null });
+    dirty = false;
+    $("#meetings-library").hidden = true;
+    $("#meeting-workspace").hidden = false;
+    $("#meeting-title").value = current.title;
+    $("#meeting-summary").value = current.description;
+    $("#meeting-event-search").value = "";
+    $("#meeting-slides-file").value = "";
+    $("#meeting-state").textContent = store.live.meetings.some((m) => m.id === current.id) ? "Published version stays live" : "Unpublished draft";
+    $("#meeting-unpublish").hidden = !store.live.meetings.some((m) => m.id === current.id);
+    $("#meeting-delete").hidden = !meeting;
+    renderSlides();
+    renderSelected();
+    renderEvents();
+    $("#meeting-title").focus();
+  }
+  async function save() {
+    current.title = $("#meeting-title").value.trim();
+    current.description = $("#meeting-summary").value.trim();
+    await store.save(current);
+    dirty = false;
+    $("#meeting-state").textContent = "Saved in drafts";
+    $("#meeting-delete").hidden = false;
+    message("Meeting draft saved.");
+  }
+  $("#meeting-title").oninput = edited;
+  $("#meeting-summary").oninput = edited;
+  $("#meeting-event-search").oninput = renderEvents;
+  $("#meeting-slides-file").onchange = () => task(async () => {
+    const file = $("#meeting-slides-file").files[0];
+    $("#meeting-slides-file").value = "";
+    if (file) {
+      current.slides = await meetingSlides(file);
+      edited();
+      renderSlides();
+      message("Slides attached. Save draft or publish to keep them.");
+    }
+  });
+  $("#meeting-form").onsubmit = (event) => {
+    event.preventDefault();
+    task(save);
+  };
+  $("#meeting-back").onclick = () => task(async () => {
+    if (dirty) await save();
+    library();
+  });
+  $("#meeting-publish").onclick = () => task(async () => {
+    if (!confirm("Publish this meeting?")) return;
+    await save();
+    current = await store.publish(current.id);
+    renderSlides();
+    $("#meeting-state").textContent = "Publication queued";
+    $("#meeting-unpublish").hidden = false;
+    message("Meeting published. Events will update when deployment finishes.");
+  });
+  $("#meeting-unpublish").onclick = () => task(async () => {
+    if (!confirm("Unpublish this meeting? A private draft will remain.")) return;
+    if (dirty) await save();
+    await store.remove(current.id);
+    $("#meeting-unpublish").hidden = true;
+    $("#meeting-state").textContent = "Unpublished draft";
+    message("Meeting unpublished. Events will update when deployment finishes.");
+  });
+  $("#meeting-delete").onclick = () => task(async () => {
+    if (!confirm("Delete this meeting and its draft permanently?")) return;
+    await store.remove(current.id, true);
+    library();
+    message("Meeting deleted. Events will update when deployment finishes.");
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (dirty) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
+  return { hide() {
+    section.hidden = true;
+  }, async show() {
+    await store.load();
+    library();
+    section.hidden = false;
+    await loadCalendar();
+  }, async saveIfDirty() {
+    if (dirty) await save();
+  } };
+}
+
 // editor/content.js
 var FILE_ICON = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M8 13h8M8 17h6"/></svg>';
 var TRASH_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>';
@@ -3107,7 +3394,12 @@ async function startEditor({ key, base, session }) {
     fileStatus.hidden = !text2;
   };
   let current = null, revision = null, published = false, dirty = false, busy = false, savedRange = null;
-  let gallery = null;
+  let gallery = null, meetings = null;
+  let activeTab = "news";
+  function selectEditorTab(name) {
+    activeTab = name;
+    document.querySelectorAll("[data-editor-tab]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.editorTab === name)));
+  }
   const retryDeployment = document.createElement("button");
   retryDeployment.type = "button";
   retryDeployment.id = "retry-deployment";
@@ -3138,7 +3430,7 @@ async function startEditor({ key, base, session }) {
   }
   function setBusy(value) {
     busy = value;
-    document.querySelectorAll("#post-form button,#back,#logout,#manage-gallery,#gallery-workspace button,#gallery-workspace input,#gallery-workspace select").forEach((b) => b.disabled = value || b.dataset.locked === "true");
+    document.querySelectorAll("#post-form button,#back,#logout,#manage-gallery,#gallery-workspace button,#gallery-workspace input,#gallery-workspace select,#editor-tabs button,#meetings-workspace button,#meetings-workspace input,#meetings-workspace textarea").forEach((b) => b.disabled = value || b.dataset.locked === "true");
     $("#unpublish").hidden = !published;
     $("#delete").hidden = !current;
   }
@@ -3170,6 +3462,8 @@ async function startEditor({ key, base, session }) {
   }));
   async function library() {
     gallery?.hide();
+    meetings?.hide();
+    selectEditorTab("news");
     const { posts } = await api("posts");
     $("#grid").replaceChildren();
     const add = document.createElement("button");
@@ -3292,6 +3586,7 @@ async function startEditor({ key, base, session }) {
   $("#logout").addEventListener("click", () => task(async () => {
     if (dirty) await save();
     await gallery.saveIfDirty();
+    await meetings.saveIfDirty();
     location.reload();
   }));
   window.addEventListener("beforeunload", (event) => {
@@ -3470,6 +3765,42 @@ async function startEditor({ key, base, session }) {
     }
   }));
   gallery = mountGalleryEditor({ backend, base, task, message, onBack: library });
+  meetings = mountMeetingsEditor({ backend, base, task, message });
+  const tabs = document.createElement("nav");
+  tabs.id = "editor-tabs";
+  tabs.setAttribute("aria-label", "Editor sections");
+  for (const [name, label] of [["news", "News"], ["gallery", "Gallery"], ["meetings", "Meetings"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.editorTab = name;
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      if (name === activeTab) return;
+      task(async () => {
+        if (dirty) await save();
+        await gallery.saveIfDirty();
+        await meetings.saveIfDirty();
+        if (name === "news") await library();
+        else {
+          if (name === "gallery") {
+            await gallery.show();
+            meetings.hide();
+          } else {
+            await meetings.show();
+            gallery.hide();
+          }
+          $("#library").hidden = true;
+          $("#workspace").hidden = true;
+        }
+        selectEditorTab(name);
+      });
+    });
+    tabs.append(button);
+  }
+  $("main").prepend(tabs);
+  $("#manage-gallery").hidden = true;
+  $("#manage-gallery").id = "legacy-gallery-launch";
+  tabs.querySelector('[data-editor-tab="gallery"]').id = "manage-gallery";
   await library();
 }
 export {

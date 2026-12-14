@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {parseHTML,DOMParser} from 'linkedom';
 const descriptionSource = await readFile(new URL('../public/event-description.js',import.meta.url),'utf8');
+const detailsSource = await readFile(new URL('../public/event-details.js',import.meta.url),'utf8');
 const source = await readFile(new URL('../public/meetings.js', import.meta.url), 'utf8');
 async function render(events, ok = true) {
   const {document} = parseHTML('<span id="meeting-date"></span><p id="meeting-time" hidden></p><p id="meeting-location" hidden></p><div id="meeting-description" hidden></div><a id="meeting-link" href="/calendar/">View Calendar</a>');
@@ -13,6 +14,7 @@ async function render(events, ok = true) {
     subscribe(onData, onError) { if (ok) onData({events}); else onError(new Error('offline'), false); }
   }}});
   vm.runInContext(descriptionSource,context);
+  vm.runInContext(detailsSource,context);
   vm.runInContext(source,context);
   await new Promise(resolve => setImmediate(resolve));
   return document;
@@ -24,6 +26,7 @@ test('selects the soonest future description match, ignores past events and titl
   assert.equal(doc.getElementById('meeting-time').textContent, '7:00 PM Eastern');
   assert.equal(doc.getElementById('meeting-location').textContent, 'High School');
   assert.equal(doc.getElementById('meeting-link').textContent, 'View Meeting');
+  assert.equal(doc.getElementById('meeting-link').href, 'https://artsangelsns.org/calendar/?event=test');
 });
 test('handles all-day meetings on today in Eastern time', async () => {
   const doc = await render([event('2026-12-03', '[Meeting]', {allDay: true})]);

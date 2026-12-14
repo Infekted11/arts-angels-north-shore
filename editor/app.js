@@ -1,6 +1,7 @@
 import DOMPurify from 'dompurify';
 import {GitHubPosts} from './github.js';
 import {mountGalleryEditor} from './gallery.js';
+import {mountMeetingsEditor} from './meetings.js';
 import {toBase64} from '../public/editor-crypto.js';
 import {attachmentType,attachmentLink,hydrateAttachments,serializeAttachments,normalizeLinkURL} from './content.js';
 export async function startEditor({key,base,session}){
@@ -31,7 +32,9 @@ const fileStatus=document.createElement('p');fileStatus.id='file-status';fileSta
 $('#file').accept+=' ,.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.docx';
 const showFileStatus=text=>{fileStatus.textContent=text;fileStatus.hidden=!text;};
 let current=null,revision=null,published=false,dirty=false,busy=false,savedRange=null;
-let gallery=null;
+let gallery=null,meetings=null;
+let activeTab='news';
+function selectEditorTab(name){activeTab=name;document.querySelectorAll('[data-editor-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.editorTab===name)));}
 const retryDeployment=document.createElement('button');retryDeployment.type='button';retryDeployment.id='retry-deployment';retryDeployment.textContent='Retry site deployment';retryDeployment.hidden=true;$('#message').after(retryDeployment);
 const message=text=>{$('#message').textContent=text;};
 async function api(path,body){
@@ -47,11 +50,11 @@ async function api(path,body){
   throw new Error('Unknown editor action.');
 }
 function edited(){dirty=true;$('#post-state').textContent='Unsaved changes';}
-function setBusy(value){busy=value;document.querySelectorAll('#post-form button,#back,#logout,#manage-gallery,#gallery-workspace button,#gallery-workspace input,#gallery-workspace select').forEach(b=>b.disabled=value||b.dataset.locked==='true');$('#unpublish').hidden=!published;$('#delete').hidden=!current;}
+function setBusy(value){busy=value;document.querySelectorAll('#post-form button,#back,#logout,#manage-gallery,#gallery-workspace button,#gallery-workspace input,#gallery-workspace select,#editor-tabs button,#meetings-workspace button,#meetings-workspace input,#meetings-workspace textarea').forEach(b=>b.disabled=value||b.dataset.locked==='true');$('#unpublish').hidden=!published;$('#delete').hidden=!current;}
 async function task(callback){if(busy)return;retryDeployment.disabled=true;setBusy(true);message('');try{await callback();}catch(error){message(error.message);}finally{if(backend.deploymentWarning){message(backend.deploymentWarning);retryDeployment.hidden=false;backend.deploymentWarning=null;}retryDeployment.disabled=false;setBusy(false);}}
 retryDeployment.addEventListener('click',()=>task(async()=>{const {deployment}=await backend.request('/deploy',{});if(deployment.status==='requested'){retryDeployment.hidden=true;message('Site redeployment started.');}else message('Changes remain saved. '+deployment.error);}));
 async function library(){
-  gallery?.hide();
+  gallery?.hide();meetings?.hide();selectEditorTab('news');
   const {posts}=await api('posts');
   $('#grid').replaceChildren();
   const add=document.createElement('button');add.className='post-card new-post';add.innerHTML='<span class="plus" aria-hidden="true">+</span><span>New post</span>';add.addEventListener('click',()=>task(()=>openPost()));$('#grid').append(add);
@@ -111,7 +114,7 @@ $('#delete').addEventListener('click',()=>task(async()=>{
   if(!confirm('Delete this post and its draft permanently?'))return;
   await api('delete',{id:current});dirty=false;current=null;await library();message('Post deleted.');
 }));
-$('#logout').addEventListener('click',()=>task(async()=>{if(dirty)await save();await gallery.saveIfDirty();location.reload();}));
+$('#logout').addEventListener('click',()=>task(async()=>{if(dirty)await save();await gallery.saveIfDirty();await meetings.saveIfDirty();location.reload();}));
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
 document.addEventListener('selectionchange',()=>{
   const selection=getSelection();if(selection.rangeCount&&$('#contents').contains(selection.anchorNode))savedRange=selection.getRangeAt(0).cloneRange();
@@ -207,6 +210,27 @@ $('#file').addEventListener('change',()=>task(async()=>{
 }));
 
 gallery=mountGalleryEditor({backend,base,task,message,onBack:library});
+meetings=mountMeetingsEditor({backend,base,task,message});
+const tabs=document.createElement('nav');tabs.id='editor-tabs';tabs.setAttribute('aria-label','Editor sections');
+for(const [name,label] of [['news','News'],['gallery','Gallery'],['meetings','Meetings']]){
+  const button=document.createElement('button');button.type='button';button.dataset.editorTab=name;button.textContent=label;
+  button.addEventListener('click',()=>{
+    if(name===activeTab)return;
+    task(async()=>{
+      if(dirty)await save();await gallery.saveIfDirty();await meetings.saveIfDirty();
+      if(name==='news')await library();
+      else {
+        if(name==='gallery'){await gallery.show();meetings.hide();}
+        else {await meetings.show();gallery.hide();}
+        $('#library').hidden=true;$('#workspace').hidden=true;
+      }
+      selectEditorTab(name);
+    });
+  });
+  tabs.append(button);
+}
+$('main').prepend(tabs);
+$('#manage-gallery').hidden=true;$('#manage-gallery').id='legacy-gallery-launch';tabs.querySelector('[data-editor-tab="gallery"]').id='manage-gallery';
 await library();
 
 }
