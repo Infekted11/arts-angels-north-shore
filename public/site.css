@@ -246,6 +246,8 @@ html.has-modal-open .back-to-top { display: none; }
   border-radius: 8px;
   background: #111;
   color: #fff;
+  font-family: var(--wp--preset--font-family--work-sans, "Work Sans", sans-serif);
+  font-weight: 900;
   font-size: 14px;
   line-height: 1.4;
   text-decoration: none;
