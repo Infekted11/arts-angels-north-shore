@@ -3,16 +3,97 @@ for (const nav of document.querySelectorAll('nav.wp-block-navigation')) {
   const panel=nav.querySelector('.wp-block-navigation__responsive-container');
   const open=nav.querySelector('.wp-block-navigation__responsive-container-open');
   const close=nav.querySelector('.wp-block-navigation__responsive-container-close');
-  const toggle=(show)=>{panel?.classList.toggle('is-menu-open',show);panel?.classList.toggle('has-modal-open',show);open?.setAttribute('aria-expanded',String(show));document.documentElement.classList.toggle('has-modal-open',show);if(show)close?.focus();else open?.focus();};
-  open?.addEventListener('click',()=>toggle(true)); close?.addEventListener('click',()=>toggle(false));
-  nav.addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false);if(e.key==='Tab'&&panel?.classList.contains('is-menu-open')){const all=[...panel.querySelectorAll('a,button')].filter(x=>x.getClientRects().length);const first=all[0],last=all.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}});
-  panel?.addEventListener('click',e=>{if(e.target.closest('a')&&panel.classList.contains('is-menu-open'))toggle(false);});
+  const bar = nav.closest('.header-bar');
+  if (bar && open) {
+    open.setAttribute('aria-controls', panel.id);
+    open.setAttribute('aria-expanded', 'false');
+  }
+  const overlaySize = window.matchMedia('(max-width: 1024px)');
+  const previousRole = nav.getAttribute('role');
+  const blocked = new Map();
+  const updateOverlay = show => {
+    const overlay = Boolean(bar && show && overlaySize.matches);
+    bar?.classList.toggle('header-menu-overlay', overlay);
+    document.documentElement.classList.toggle('header-overlay-active', overlay);
+    for (const [element, inert] of blocked) element.inert = inert;
+    blocked.clear();
+    if (overlay) {
+      nav.setAttribute('role', 'dialog');
+      nav.setAttribute('aria-modal', 'true');
+      for (const element of document.querySelectorAll('main, footer, .header-brand, .header-actions')) {
+        blocked.set(element, element.inert);
+        element.inert = true;
+      }
+    } else {
+      if (previousRole === null) nav.removeAttribute('role'); else nav.setAttribute('role', previousRole);
+      nav.removeAttribute('aria-modal');
+    }
+  };
+  const expanded = () => panel?.classList.contains(bar ? 'is-header-open' : 'is-menu-open');
+  const toggle = show => {
+    panel?.classList.toggle(bar ? 'is-header-open' : 'is-menu-open', show);
+    open?.setAttribute('aria-expanded', String(show));
+    if (bar) {
+      bar.classList.toggle('header-nav-open', show);
+      updateOverlay(show);
+      open?.setAttribute('aria-label', show ? 'Close menu' : 'Open menu');
+      nav.dispatchEvent(new Event('navigationtoggle'));
+      if (!show) open?.focus();
+    } else {
+      panel?.classList.toggle('has-modal-open', show);
+      document.documentElement.classList.toggle('has-modal-open', show);
+      if (show) close?.focus(); else open?.focus();
+    }
+  };
+  open?.addEventListener('click', () => toggle(!expanded()));
+  close?.addEventListener('click', () => toggle(false));
+  overlaySize.addEventListener('change', () => { if (bar && expanded()) updateOverlay(true); });
+  nav.addEventListener('keydown', e => {
+    if (e.key === 'Escape') toggle(false);
+    if (e.key === 'Tab' && expanded() && (!bar || overlaySize.matches)) {
+      const all = [ ...(bar ? [open] : []), ...panel.querySelectorAll('a,button') ].filter(x => x && x.getClientRects().length);
+      const first = all[0], last = all.at(-1);
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    }
+  });
+  panel?.addEventListener('click',e=>{if(e.target.closest('a')&&expanded())toggle(false);});
   for(const [index,button] of [...nav.querySelectorAll('.wp-block-navigation-submenu__toggle')].entries()){
     const submenu=button.parentElement.querySelector(':scope > .wp-block-navigation__submenu-container');
     button.setAttribute('aria-expanded','false');
     if(submenu){submenu.id ||= `${panel.id}-submenu-${index+1}`;button.setAttribute('aria-controls',submenu.id);}
     button.addEventListener('click',()=>{const expanded=button.getAttribute('aria-expanded')==='true';button.setAttribute('aria-expanded',String(!expanded));button.parentElement.classList.toggle('submenu-open',!expanded);});
   }
+}
+// Use the full menu only while every item fits alongside the brand and actions.
+for (const bar of document.querySelectorAll('.header-bar')) {
+  const nav = bar.querySelector('nav.wp-block-navigation');
+  const list = nav?.querySelector('.wp-block-navigation__container');
+  if (!nav || !list) continue;
+  const updateMenuLayout = () => {
+    if (nav.querySelector('.is-header-open')) return;
+    // Measure the whole action group before deciding whether it fits one row.
+    bar.classList.remove('header-actions-hidden');
+    const actions = bar.querySelector('.header-actions');
+    const brand = bar.querySelector('.header-brand');
+    const shell = window.matchMedia('(max-width: 599px)').matches ? bar.closest('header') : bar;
+    if (actions && brand && shell) {
+      const style = getComputedStyle(shell);
+      const available = shell.clientWidth - parseFloat(style.paddingLeft || 0) - parseFloat(style.paddingRight || 0);
+      const gap = parseFloat(style.columnGap) || 0;
+      const required = brand.getBoundingClientRect().width + 44 + actions.getBoundingClientRect().width + gap * 2;
+      bar.classList.toggle('header-actions-hidden', required > available + 1);
+    }
+    bar.classList.remove('header-menu-collapsed');
+    if (window.matchMedia('(min-width: 600px)').matches && list.scrollWidth > nav.clientWidth + 1) {
+      bar.classList.add('header-menu-collapsed');
+    }
+  };
+  new ResizeObserver(updateMenuLayout).observe(bar.closest('header') || bar);
+  window.addEventListener('resize', updateMenuLayout, {passive:true});
+  document.fonts?.ready.then(updateMenuLayout);
+  nav.addEventListener('navigationtoggle', updateMenuLayout);
+  updateMenuLayout();
 }
 for(const group of document.querySelectorAll('.wp-block-tabs')){
   const tabs=[...group.querySelectorAll('[role="tab"]')],panels=[...group.querySelectorAll('[role="tabpanel"]')];
