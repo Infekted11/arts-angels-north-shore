@@ -4,13 +4,12 @@ async function start(){
   const root=document.querySelector('#home-cards');
   const response=await fetch(new URL('cards.json',import.meta.url),{cache:'no-cache'});
   const {cards,fallback}=validateCards(await response.json());
-  if(!cards.length){
-    root.querySelector('h1').textContent=fallback.title;
-    root.querySelector('p').textContent=fallback.blurb;
-    const photo=root.querySelector('figure img');
-    photo.src=new URL(fallback.photo.slice(1),import.meta.url);
+  const cover=root.querySelector('.header-cover');
+  if(!cards.length && !fallback.blurb && fallback.photo.endsWith('/480b4d75372f0c3ee2ea.jpeg')){
+    cover.querySelector('h1').textContent=fallback.title;
     return;
   }
+  if(!cards.length)cards.push(fallback);
   const track=document.createElement('div');
   track.className='card-track';
   const controls=document.createElement('div');
@@ -18,7 +17,7 @@ async function start(){
   let current=0, timer, paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
   function show(index){
     current=index%cards.length;
-    [...track.children].forEach((slide,i)=>{
+    [...track.querySelectorAll('.header-cover')].forEach((slide,i)=>{
       slide.style.transform='translateX('+((i-current)*100)+'%)';
       slide.inert=i!==current;
       controls.children[i].setAttribute('aria-current',String(i===current));
@@ -27,11 +26,18 @@ async function start(){
     if(!paused&&cards.length>1&&!document.hidden)timer=setTimeout(()=>show(current+1),5000);
   }
   cards.forEach(({title,blurb,photo},i)=>{
-    const slide=document.createElement('article');
-    slide.innerHTML='<img alt=""><div><h1></h1><p></p></div>';
-    slide.querySelector('img').src=new URL(photo.slice(1),import.meta.url);
-    slide.querySelector('h1').textContent=title;
-    slide.querySelector('p').textContent=blurb;
+    const slide=cover.cloneNode(true);
+    const image=slide.querySelector('img');
+    image.src=new URL(photo.slice(1),import.meta.url);
+    if(photo.startsWith('/uploads/'))image.style.objectPosition='center';
+    const heading=slide.querySelector('h1');
+    heading.textContent=title;
+    heading.removeAttribute('style');
+    if(blurb){
+      const description=document.createElement('p');
+      description.textContent=blurb;
+      heading.after(description);
+    }
     track.append(slide);
     const dot=document.createElement('button');
     dot.type='button';
@@ -39,9 +45,6 @@ async function start(){
     dot.onclick=()=>show(i);
     controls.append(dot);
   });
-  const footer=document.createElement('div');
-  footer.className='card-footer';
-  footer.append(root.querySelector('.arrow-link'));
   if(cards.length>1){
     const toggle=document.createElement('button');
     function label(){
@@ -51,10 +54,10 @@ async function start(){
     toggle.onclick=()=>{paused=!paused;label();show(current);};
     label();
     controls.append(toggle);
-    footer.append(controls);
+    track.append(controls);
     document.addEventListener('visibilitychange',()=>show(current));
   }
   show(0);
-  root.replaceChildren(track,footer);
+  root.replaceChildren(track);
 }
 start().catch(error=>console.warn('Showing the original Welcome section.',error));

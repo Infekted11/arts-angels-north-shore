@@ -28,8 +28,13 @@ async function decrypt(envelope, key, context4) {
 function validateCards(value, draft2 = false) {
   if (value?.version !== 1 || !Array.isArray(value.cards) || value.cards.length > 5)
     throw new Error("You can have up to five homepage cards.");
+  const fallback = value.fallback;
+  if (fallback?.photo === "/assets/b7f88a4da27add239b02.jpeg")
+    fallback.photo = "/assets/480b4d75372f0c3ee2ea.jpeg";
+  if (fallback?.blurb?.startsWith?.("The Arts Angels at North Shore is a district-wide nonprofit organization dedicated to supporting,") && fallback.blurb.endsWith("every child\u2019s education."))
+    fallback.blurb = "";
   for (const card of [...value.cards, value.fallback]) {
-    if (typeof card?.title !== "string" || card.title.length > 120 || typeof card.blurb !== "string" || card.blurb.length > 800 || typeof card.photo !== "string" || !draft2 && (!card.title.trim() || !card.blurb.trim()) || !(/^\/(?:assets\/b7f88a4da27add239b02\.jpeg|uploads\/cards\/[a-f0-9-]{36}\.jpg)$/.test(card.photo) || draft2 && (!card.photo || /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(card.photo))))
+    if (typeof card?.title !== "string" || card.title.length > 120 || typeof card.blurb !== "string" || card.blurb.length > 800 || typeof card.photo !== "string" || !draft2 && (!card.title.trim() || card !== fallback && !card.blurb.trim()) || !(/^\/(?:assets\/480b4d75372f0c3ee2ea\.jpeg|uploads\/cards\/[a-f0-9-]{36}\.jpg)$/.test(card.photo) || draft2 && (!card.photo || /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(card.photo))))
       throw new Error("Each card needs a title, blurb and photo. Check the default card too.");
   }
   return value;
@@ -41,8 +46,8 @@ var original_welcome_default = {
   cards: [],
   fallback: {
     title: "Welcome",
-    blurb: "The Arts Angels at North Shore is a district-wide nonprofit organization dedicated to supporting, celebrating, and strengthening Fine & Performing Arts throughout the North Shore School District. We envision a school community in which every student has the opportunity to discover, develop, and share their creative talents, where families and educators work together to strengthen arts education, and where the Fine and Performing Arts are recognized as an essential part of every child\u2019s education.",
-    photo: "/assets/b7f88a4da27add239b02.jpeg"
+    blurb: "",
+    photo: "/assets/480b4d75372f0c3ee2ea.jpeg"
   }
 };
 
@@ -136,7 +141,7 @@ function mountCardsEditor({ backend, base, task, message }) {
       <p>Cards appear in this order and rotate every five seconds. Publish to update the homepage.</p>
       <div class="card-fields"></div>
       <button type="button" id="add-card">+ New card</button>
-      <details><summary>Default card</summary><p>Shown only when there are no cards. The Welcome banner stays above this photo and blurb.</p></details>
+      <details><summary>Default card</summary><p>Shown only when there are no cards. The photo fills the banner behind the title and blurb.</p></details>
       <div class="cards-actions"><button id="save-cards">Save draft</button><button id="publish-cards">Publish cards</button></div>`;
     const add = section.querySelector("#add-card");
     add.hidden = value.cards.length >= 5;
@@ -153,7 +158,7 @@ function mountCardsEditor({ backend, base, task, message }) {
       const box = document.createElement("fieldset");
       box.innerHTML = `<legend>${fallback ? "Default" : "Card " + (index + 1)}</legend>
         <label>Title<input maxlength="120"></label>
-        <label>Blurb<textarea maxlength="800" rows="4"></textarea></label>
+        <label>Blurb${fallback ? " (optional)" : ""}<textarea maxlength="800" rows="4"></textarea></label>
         <img alt="Photo preview"><label>Photo<input type="file" accept="${GALLERY_ACCEPT}"></label>
         <button type="button">${fallback ? "Restore Welcome" : "Delete card"}</button>`;
       for (const [key, input] of [["title", box.querySelector("input")], ["blurb", box.querySelector("textarea")]]) {

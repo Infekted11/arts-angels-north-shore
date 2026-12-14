@@ -51,7 +51,7 @@ export function mountCardsEditor({backend,base,task,message}){
       <p>Cards appear in this order and rotate every five seconds. Publish to update the homepage.</p>
       <div class="card-fields"></div>
       <button type="button" id="add-card">+ New card</button>
-      <details><summary>Default card</summary><p>Shown only when there are no cards. The Welcome banner stays above this photo and blurb.</p></details>
+      <details><summary>Default card</summary><p>Shown only when there are no cards. The photo fills the banner behind the title and blurb.</p></details>
       <div class="cards-actions"><button id="save-cards">Save draft</button><button id="publish-cards">Publish cards</button></div>`;
     const add=section.querySelector('#add-card');
     add.hidden=value.cards.length>=5;
@@ -67,7 +67,7 @@ export function mountCardsEditor({backend,base,task,message}){
       const box=document.createElement('fieldset');
       box.innerHTML=`<legend>${fallback?'Default':'Card '+(index+1)}</legend>
         <label>Title<input maxlength="120"></label>
-        <label>Blurb<textarea maxlength="800" rows="4"></textarea></label>
+        <label>Blurb${fallback?" (optional)":""}<textarea maxlength="800" rows="4"></textarea></label>
         <img alt="Photo preview"><label>Photo<input type="file" accept="${GALLERY_ACCEPT}"></label>
         <button type="button">${fallback?'Restore Welcome':'Delete card'}</button>`;
       for(const [key,input] of [['title',box.querySelector('input')],['blurb',box.querySelector('textarea')]]){
