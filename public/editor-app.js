@@ -2865,7 +2865,7 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
     $("#gallery-state").textContent = "Saved in drafts";
     message("Gallery draft saved.");
   }
-  launch.addEventListener("click", () => task(async () => {
+  async function show() {
     value = await store.open();
     dirty = false;
     render();
@@ -2877,11 +2877,12 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
     });
     $("#gallery-state").textContent = "Changes stay private until published";
     tabs.find((tab) => tab.getAttribute("aria-selected") === "true").focus();
-  }));
+  }
+  launch.addEventListener("click", () => task(show));
   $("#gallery-back").addEventListener("click", () => task(async () => {
     if (dirty) await save();
     await onBack();
-    launch.focus();
+    document.querySelector('[data-editor-tab="news"]')?.focus();
   }));
   $("#gallery-upload").addEventListener("click", () => $("#gallery-files").click());
   function addCategory() {
@@ -2981,7 +2982,7 @@ function mountGalleryEditor({ backend, base, task, message, onBack }) {
       event.returnValue = "";
     }
   });
-  return { hide: () => {
+  return { show, hide: () => {
     section.hidden = true;
   }, saveIfDirty: async () => {
     if (dirty) await save();

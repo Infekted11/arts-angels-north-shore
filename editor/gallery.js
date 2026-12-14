@@ -285,13 +285,14 @@ export function mountGalleryEditor({backend, base, task, message, onBack}) {
     validateGallery(value,true);
     value = await store.save(value); render(); dirty = false; $('#gallery-state').textContent = 'Saved in drafts'; message('Gallery draft saved.');
   }
-  launch.addEventListener('click', () => task(async () => {
+  async function show() {
     value = await store.open(); dirty = false; render();
     document.querySelector('#library').hidden = true;
     document.querySelector('#workspace').hidden = true;
     section.hidden = false; loadCalendar().catch(error=>{calendarStatus.textContent=error.message;}); $('#gallery-state').textContent = 'Changes stay private until published'; tabs.find(tab=>tab.getAttribute('aria-selected')==='true').focus();
-  }));
-  $('#gallery-back').addEventListener('click', () => task(async () => { if (dirty) await save(); await onBack(); launch.focus(); }));
+  }
+  launch.addEventListener('click', () => task(show));
+  $('#gallery-back').addEventListener('click', () => task(async () => { if (dirty) await save(); await onBack(); document.querySelector('[data-editor-tab="news"]')?.focus(); }));
   $('#gallery-upload').addEventListener('click', () => $('#gallery-files').click());
   function addCategory() {
     try { value = addGalleryCategory(value, $('#gallery-category-name').value, $('#gallery-category-parent').value); $('#gallery-category-name').value = ''; edited(); render(); $('#gallery-category-name').focus(); }
@@ -343,5 +344,5 @@ export function mountGalleryEditor({backend, base, task, message, onBack}) {
     value = await store.publish(); render(); $('#gallery-state').textContent = 'Publication queued'; message('Gallery published to GitHub. The live site will update when deployment finishes.');
   }));
   window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
-  return {hide: () => { section.hidden = true; }, saveIfDirty: async () => { if (dirty) await save(); }};
+  return {show, hide: () => { section.hidden = true; }, saveIfDirty: async () => { if (dirty) await save(); }};
 }
