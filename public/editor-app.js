@@ -28,28 +28,13 @@ async function decrypt(envelope, key, context4) {
 function validateCards(value, draft2 = false) {
   if (value?.version !== 1 || !Array.isArray(value.cards) || value.cards.length > 5)
     throw new Error("You can have up to five homepage cards.");
-  const fallback = value.fallback;
-  if (fallback?.photo === "/assets/b7f88a4da27add239b02.jpeg")
-    fallback.photo = "/assets/480b4d75372f0c3ee2ea.jpeg";
-  if (fallback?.blurb?.startsWith?.("The Arts Angels at North Shore is a district-wide nonprofit organization dedicated to supporting,") && fallback.blurb.endsWith("every child\u2019s education."))
-    fallback.blurb = "";
-  for (const card of [...value.cards, value.fallback]) {
-    if (typeof card?.title !== "string" || card.title.length > 120 || typeof card.blurb !== "string" || card.blurb.length > 800 || typeof card.photo !== "string" || !draft2 && (!card.title.trim() || card !== fallback && !card.blurb.trim()) || !(/^\/(?:assets\/480b4d75372f0c3ee2ea\.jpeg|uploads\/cards\/[a-f0-9-]{36}\.jpg)$/.test(card.photo) || draft2 && (!card.photo || /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(card.photo))))
-      throw new Error("Each card needs a title, blurb and photo. Check the default card too.");
+  value.fallback = { "title": "Supporting the Arts at North Shore", "blurb": "Helping students thrive through music, theater, visual arts and more.", "photo": "/assets/480b4d75372f0c3ee2ea.jpeg" };
+  for (const card of value.cards) {
+    if (typeof card?.title !== "string" || card.title.length > 120 || typeof card.blurb !== "string" || card.blurb.length > 800 || typeof card.photo !== "string" || !draft2 && (!card.title.trim() || !card.blurb.trim()) || !(/^\/(?:assets\/480b4d75372f0c3ee2ea\.jpeg|uploads\/cards\/[a-f0-9-]{36}\.jpg)$/.test(card.photo) || draft2 && (!card.photo || /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(card.photo))))
+      throw new Error("Each card needs a title, blurb and photo.");
   }
   return value;
 }
-
-// editor/original-welcome.json
-var original_welcome_default = {
-  version: 1,
-  cards: [],
-  fallback: {
-    title: "Welcome",
-    blurb: "",
-    photo: "/assets/480b4d75372f0c3ee2ea.jpeg"
-  }
-};
 
 // editor/gallery-limits.js
 var GALLERY_PHOTO_BYTES = 20 * 1024 * 1024;
@@ -119,7 +104,7 @@ function mountCardsEditor({ backend, base, task, message }) {
     const next = structuredClone(validateCards(value, true));
     const changes = [];
     if (publish) {
-      for (const card of [...next.cards, next.fallback]) {
+      for (const card of next.cards) {
         if (!card.photo.startsWith("data:")) continue;
         const path = "public/uploads/cards/" + crypto.randomUUID() + ".jpg";
         changes.push(await backend.stagePostBlob(path, card.photo.split(",")[1]));
@@ -132,7 +117,6 @@ function mountCardsEditor({ backend, base, task, message }) {
     const result = await backend.commit(publish ? "Publish cards" : "Save encrypted cards draft", changes, { ...expected });
     for (const [path, sha] of result.files) if (path in expected) expected[path] = sha;
     value.cards.forEach((card, i) => card.photo = next.cards[i].photo);
-    value.fallback.photo = next.fallback.photo;
     dirty = false;
     message(publish ? "Cards published." : "Cards draft saved.");
   }
@@ -141,7 +125,7 @@ function mountCardsEditor({ backend, base, task, message }) {
       <p>Cards appear in this order and rotate every five seconds. Publish to update the homepage.</p>
       <div class="card-fields"></div>
       <button type="button" id="add-card">+ New card</button>
-      <details><summary>Default card</summary><p>Shown only when there are no cards. The photo fills the banner behind the title and blurb.</p></details>
+      <p>When no cards are published, the fixed \u201CSupporting the Arts at North Shore\u201D banner appears.</p>
       <div class="cards-actions"><button id="save-cards">Save draft</button><button id="publish-cards">Publish cards</button></div>`;
     const add = section.querySelector("#add-card");
     add.hidden = value.cards.length >= 5;
@@ -154,13 +138,12 @@ function mountCardsEditor({ backend, base, task, message }) {
     section.querySelector("#save-cards").onclick = () => task(() => save());
     section.querySelector("#publish-cards").onclick = () => task(() => save(true));
     function fields(card, index) {
-      const fallback = index === void 0;
       const box = document.createElement("fieldset");
-      box.innerHTML = `<legend>${fallback ? "Default" : "Card " + (index + 1)}</legend>
+      box.innerHTML = `<legend>Card ${index + 1}</legend>
         <label>Title<input maxlength="120"></label>
-        <label>Blurb${fallback ? " (optional)" : ""}<textarea maxlength="800" rows="4"></textarea></label>
+        <label>Blurb<textarea maxlength="800" rows="4"></textarea></label>
         <img alt="Photo preview"><label>Photo<input type="file" accept="${GALLERY_ACCEPT}"></label>
-        <button type="button">${fallback ? "Restore Welcome" : "Delete card"}</button>`;
+        <button type="button">Delete card</button>`;
       for (const [key, input] of [["title", box.querySelector("input")], ["blurb", box.querySelector("textarea")]]) {
         input.value = card[key];
         input.oninput = () => {
@@ -182,24 +165,21 @@ function mountCardsEditor({ backend, base, task, message }) {
         img.hidden = false;
       });
       box.querySelector("button").onclick = () => {
-        if (!confirm(fallback ? "Restore the original Welcome card?" : "Delete this card from the draft?")) return;
-        if (fallback) value.fallback = structuredClone(original_welcome_default.fallback);
-        else value.cards.splice(index, 1);
+        if (!confirm("Delete this card from the draft?")) return;
+        value.cards.splice(index, 1);
         dirty = true;
         render();
       };
-      section.querySelector(fallback ? "details" : ".card-fields").append(box);
+      section.querySelector(".card-fields").append(box);
     }
     value.cards.forEach(fields);
-    fields(value.fallback);
-    section.querySelector("details").open = !value.cards.length;
   }
   return {
     async show() {
       if (!value) {
         const { files } = await backend.snapshot();
         expected = { [live]: files.get(live) || null, [draft]: files.get(draft) || null };
-        value = expected[draft] ? validateCards(await decrypt(await backend.readBlob(expected[draft]), backend.key, context), true) : expected[live] ? validateCards(await backend.readBlob(expected[live])) : structuredClone(original_welcome_default);
+        value = expected[draft] ? validateCards(await decrypt(await backend.readBlob(expected[draft]), backend.key, context), true) : expected[live] ? validateCards(await backend.readBlob(expected[live])) : { version: 1, cards: [] };
         render();
       }
       section.hidden = false;

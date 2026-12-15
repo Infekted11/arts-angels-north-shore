@@ -3,13 +3,9 @@ import {validateCards} from './cards-model.js';
 async function start(){
   const root=document.querySelector('#home-cards');
   const response=await fetch(new URL('cards.json',import.meta.url),{cache:'no-cache'});
-  const {cards,fallback}=validateCards(await response.json());
+  const {cards}=validateCards(await response.json());
   const cover=root.querySelector('.header-cover');
-  if(!cards.length && !fallback.blurb && fallback.photo.endsWith('/480b4d75372f0c3ee2ea.jpeg')){
-    cover.querySelector('h1').textContent=fallback.title;
-    return;
-  }
-  if(!cards.length)cards.push(fallback);
+  if(!cards.length)return;
   const track=document.createElement('div');
   track.className='card-track';
   const controls=document.createElement('div');
@@ -27,6 +23,7 @@ async function start(){
   }
   cards.forEach(({title,blurb,photo},i)=>{
     const slide=cover.cloneNode(true);
+    slide.querySelector('.default-message').remove();
     const image=slide.querySelector('img');
     image.src=new URL(photo.slice(1),import.meta.url);
     if(photo.startsWith('/uploads/'))image.style.objectPosition='center';

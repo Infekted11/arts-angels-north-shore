@@ -494,3 +494,43 @@ body:has(.google-meet-dialog[open]) { overflow:hidden; }
 .card-controls [aria-current]::before { content:""; width:9px; height:9px; border-radius:50%; background:#ffffff80 }
 .card-controls [aria-current=true]::before { background:white; width:12px; height:12px }
 @media(prefers-reduced-motion:no-preference){ .card-track .header-cover { transition:transform .55s ease } }
+
+#home-cards > .header-cover {
+  padding: clamp(24px,5vw,64px) !important;
+  text-align:left;
+}
+#home-cards > .header-cover .wp-block-cover__background {
+  background:linear-gradient(#0003,#000b 55%,#000d) !important;
+  opacity:1 !important;
+}
+#home-cards > .header-cover .wp-block-group {width:100%;margin-inline:0 !important;pointer-events:auto !important}
+#home-cards > .header-cover h1.wp-block-heading {
+  font-size:clamp(30px,5vw,64px);line-height:1.08;color:white;
+  margin:0 !important;max-width:20ch;text-wrap:balance;
+}
+.default-message {margin:0 !important}
+.default-message p {color:white;font-size:clamp(16px,2vw,21px);line-height:1.45;margin:16px 0 24px}
+.angel-actions {display:flex;flex-wrap:wrap;gap:12px}
+.angel-actions a {
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:46px;padding:0 20px;background:black;color:white !important;
+  border-radius:8px;text-decoration:none;font-size:16px;font-weight:600;
+}
+.default-message .angel-actions a {background:white;color:black !important}
+.default-message .angel-actions a + a {background:#0005;color:white !important;box-shadow:inset 0 0 0 1px white}
+.angel-actions a:hover,.angel-actions a:focus-visible {text-decoration:underline;text-underline-offset:4px}
+.recent-photos,.get-involved {margin-block:clamp(36px,6vw,72px) !important}
+.recent-grid {display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(6px,2vw,20px);margin:20px 0 12px}
+.recent-grid img {display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
+.gallery-collection figure[id] {scroll-margin-top:120px}
+.get-involved {background:#f6f4ef;text-align:center;padding:36px 16px;border-radius:8px}
+.get-involved .angel-actions {justify-content:center;margin-top:20px}
+.get-involved h2 {margin:0}
+.membership-faq {margin-top:32px}
+.membership-faq details {border-bottom:1px solid #0003}
+.membership-faq summary {cursor:pointer;padding:14px 0;font-weight:600}
+.membership-faq p {margin:0 0 16px}
+@media(max-width:520px){
+  .angel-actions a {flex:1 1 100%}
+  .recent-grid img {aspect-ratio:1}
+}

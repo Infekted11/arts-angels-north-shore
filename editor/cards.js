@@ -1,6 +1,5 @@
 import {encrypt,decrypt,toBase64} from '../public/editor-crypto.js';
 import {validateCards} from '../public/cards-model.js';
-import defaults from './original-welcome.json';
 import {prepareGalleryImage,GALLERY_ACCEPT} from './gallery-image.js';
 
 const live='public/cards.json', draft='cards/draft.json', context='aans:cards:v1';
@@ -29,7 +28,7 @@ export function mountCardsEditor({backend,base,task,message}){
     const next=structuredClone(validateCards(value,true));
     const changes=[];
     if(publish){
-      for(const card of [...next.cards,next.fallback]){
+      for(const card of next.cards){
         if(!card.photo.startsWith('data:'))continue;
         const path='public/uploads/cards/'+crypto.randomUUID()+'.jpg';
         changes.push(await backend.stagePostBlob(path,card.photo.split(',')[1]));
@@ -42,7 +41,6 @@ export function mountCardsEditor({backend,base,task,message}){
     const result=await backend.commit(publish?'Publish cards':'Save encrypted cards draft',changes,{...expected});
     for(const [path,sha] of result.files)if(path in expected)expected[path]=sha;
     value.cards.forEach((card,i)=>card.photo=next.cards[i].photo);
-    value.fallback.photo=next.fallback.photo;
     dirty=false;
     message(publish?'Cards published.':'Cards draft saved.');
   }
@@ -51,7 +49,7 @@ export function mountCardsEditor({backend,base,task,message}){
       <p>Cards appear in this order and rotate every five seconds. Publish to update the homepage.</p>
       <div class="card-fields"></div>
       <button type="button" id="add-card">+ New card</button>
-      <details><summary>Default card</summary><p>Shown only when there are no cards. The photo fills the banner behind the title and blurb.</p></details>
+      <p>When no cards are published, the fixed “Supporting the Arts at North Shore” banner appears.</p>
       <div class="cards-actions"><button id="save-cards">Save draft</button><button id="publish-cards">Publish cards</button></div>`;
     const add=section.querySelector('#add-card');
     add.hidden=value.cards.length>=5;
@@ -63,13 +61,12 @@ export function mountCardsEditor({backend,base,task,message}){
     section.querySelector('#save-cards').onclick=()=>task(()=>save());
     section.querySelector('#publish-cards').onclick=()=>task(()=>save(true));
     function fields(card,index){
-      const fallback=index===undefined;
       const box=document.createElement('fieldset');
-      box.innerHTML=`<legend>${fallback?'Default':'Card '+(index+1)}</legend>
+      box.innerHTML=`<legend>Card ${index+1}</legend>
         <label>Title<input maxlength="120"></label>
-        <label>Blurb${fallback?" (optional)":""}<textarea maxlength="800" rows="4"></textarea></label>
+        <label>Blurb<textarea maxlength="800" rows="4"></textarea></label>
         <img alt="Photo preview"><label>Photo<input type="file" accept="${GALLERY_ACCEPT}"></label>
-        <button type="button">${fallback?'Restore Welcome':'Delete card'}</button>`;
+        <button type="button">Delete card</button>`;
       for(const [key,input] of [['title',box.querySelector('input')],['blurb',box.querySelector('textarea')]]){
         input.value=card[key];
         input.oninput=()=>{card[key]=input.value;dirty=true;};
@@ -86,16 +83,13 @@ export function mountCardsEditor({backend,base,task,message}){
         dirty=true;img.src=card.photo;img.hidden=false;
       });
       box.querySelector('button').onclick=()=>{
-        if(!confirm(fallback?'Restore the original Welcome card?':'Delete this card from the draft?'))return;
-        if(fallback)value.fallback=structuredClone(defaults.fallback);
-        else value.cards.splice(index,1);
+        if(!confirm('Delete this card from the draft?'))return;
+        value.cards.splice(index,1);
         dirty=true;render();
       };
-      section.querySelector(fallback?'details':'.card-fields').append(box);
+      section.querySelector('.card-fields').append(box);
     }
     value.cards.forEach(fields);
-    fields(value.fallback);
-    section.querySelector('details').open=!value.cards.length;
   }
   return {
     async show(){
@@ -103,7 +97,7 @@ export function mountCardsEditor({backend,base,task,message}){
         const {files}=await backend.snapshot();
         expected={[live]:files.get(live)||null,[draft]:files.get(draft)||null};
         value=expected[draft]?validateCards(await decrypt(await backend.readBlob(expected[draft]),backend.key,context),true):
-          expected[live]?validateCards(await backend.readBlob(expected[live])):structuredClone(defaults);
+          expected[live]?validateCards(await backend.readBlob(expected[live])):{version:1,cards:[]};
         render();
       }
       section.hidden=false;

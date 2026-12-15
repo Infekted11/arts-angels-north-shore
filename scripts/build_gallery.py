@@ -63,7 +63,25 @@ def build_gallery(output):
             raise ValueError('Gallery photo refers to a missing category')
         figure = soup.new_tag('figure', attrs={'class': 'tiled-gallery__item', 'data-category-id': photo.get('categoryId', '')})
         figure.append(soup.new_tag('img', alt=alt, loading='lazy', decoding='async', role='button', tabindex='0', attrs={**image_attributes(output, src), 'data-category': category_names.get(photo.get('categoryId'), 'Uncategorized'), 'aria-haspopup': 'dialog', 'aria-label': 'Enlarge photo: '+alt}))
+        figure['id'] = 'photo-' + identity
         figures.append((photo.get('categoryId'), figure))
+    # The editor appends uploads, independently of category display order.
+    home = output/'index.html'
+    if home.exists():
+        homepage = BeautifulSoup(home.read_text(), 'html.parser')
+        recent = homepage.select_one('.recent-photos')
+        if recent and figures:
+            del recent['hidden']
+            grid = recent.select_one('.recent-grid')
+            grid.clear()
+            for _, figure in reversed(figures[-3:]):
+                link = homepage.new_tag('a', href='/gallery/#'+figure['id'])
+                image = homepage.new_tag('img', attrs=dict(figure.img.attrs))
+                for key in ('role', 'tabindex', 'aria-haspopup', 'aria-label'):
+                    image.attrs.pop(key, None)
+                link.append(image)
+                grid.append(link)
+            home.write_text(str(homepage))
     # Newest categories appear first; existing unassigned photos stay visible.
     groups = []
     for category in reversed(categories):

@@ -48,13 +48,12 @@ assert(await home.evaluate(()=>document.querySelector('.card-track').offsetWidth
 await home.locator('.card-controls button:nth-child(2)[aria-current=true]').waitFor({timeout:6500});
 await home.locator('.card-controls button').first().click();
 for(let i=0;i<5;i++)await page.locator('.card-fields button').last().click();
-await page.locator('#cards-workspace details input').first().fill('Custom welcome');
-await page.getByText('Restore Welcome').click();
+assert.equal(await page.locator('#cards-workspace fieldset').count(),0);
 await page.click('#publish-cards');
 await page.getByText('Cards published.').waitFor();
-assert.equal(catalog().fallback.title,'Welcome');
+assert.equal(catalog().fallback.title,'Supporting the Arts at North Shore');
 assert.equal(catalog().cards.length,0);
 await home.reload({waitUntil:'domcontentloaded'});
-assert.equal(await home.locator('#home-cards h1').innerText(),'Welcome');
+assert.equal(await home.locator('#home-cards h1').innerText(),'Supporting the Arts at North Shore');
 assert.deepEqual(errors,[]);
 await browser.close();
