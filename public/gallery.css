@@ -52,3 +52,23 @@
 .gallery-search-result small { display: block; color: #666; margin-top: 3px; font-size: 13px; }
 .gallery-search-open:focus-visible,.gallery-search :focus-visible { outline: 2px solid #222; outline-offset: 3px; }
 .gallery-search-status { font-size: 14px; color: #666; margin-bottom: 0; }
+
+.gallery-heading a.gallery-youtube {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: #171717;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.gallery-youtube svg { flex: none; }
+.gallery-heading a.gallery-youtube:hover { background: #393939; }
+.gallery-heading a.gallery-youtube:focus-visible { outline: 2px solid #171717; outline-offset: 4px; }
